@@ -374,7 +374,11 @@ void bt_inquiring_led() {
     }
     static bool led_status = false;
     if (!bt_inquiring) {
+        // Turn the LED off once when the inquiry ends. The LED sits behind the
+        // CYW43 bus, so writing it on every main-loop pass would keep that bus
+        // busy while the dongle waits for a controller to reconnect.
         if (led_status) {
+            led_status = false;
             cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, false);
         }
         return;

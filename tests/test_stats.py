@@ -12,6 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import audio_latency  # noqa: E402
 import stats  # noqa: E402
 
 
@@ -59,12 +60,20 @@ class StatsLayoutTests(unittest.TestCase):
         self.assertEqual(firmware_offsets('StatsLoopReport', members), python_offsets(fields))
         self.assertEqual(stats.LOOP_SIZE, struct.calcsize(stats.LOOP_FORMAT))
 
+    def test_audio_layout_matches_firmware(self):
+        names = ('version', 'click_count', 'click_age_us')
+        fields = list(zip(names, audio_latency.AUDIO_FORMAT.lstrip('<')))
+        members = [(name, name) for name in names]
+        self.assertEqual(firmware_offsets('StatsAudioReport', members), python_offsets(fields))
+
     def test_ids_match_firmware(self):
         header = (ROOT / 'src' / 'stats.h').read_text()
         self.assertIn(f'#define STATS_REPORT_ID 0x{stats.REPORT_STATS:02X}', header)
         self.assertIn(f'#define STATS_REPORT_VERSION {stats.REPORT_VERSION}', header)
         self.assertIn(f'#define STATS_LOOP_REPORT_ID 0x{stats.REPORT_LOOP:02X}', header)
         self.assertIn(f'#define STATS_LOOP_REPORT_VERSION {stats.LOOP_REPORT_VERSION}', header)
+        self.assertIn(f'#define STATS_AUDIO_REPORT_ID 0x{audio_latency.REPORT_AUDIO:02X}', header)
+        self.assertIn(f'#define STATS_AUDIO_REPORT_VERSION {audio_latency.AUDIO_REPORT_VERSION}', header)
         # The section names follow enum StatsSection.
         enum = [line.split(',')[0].strip() for line in header.splitlines()
                 if line.strip().startswith('STATS_SEC_') and 'COUNT' not in line]

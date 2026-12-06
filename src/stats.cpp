@@ -76,6 +76,11 @@ struct SectionWindow {
 SectionWindow sections[STATS_SEC_COUNT]{};
 uint64_t loop_window_start_us = 0;
 
+// Click detection for the audio latency test, see stats_usb_audio().
+uint64_t last_loud_us = 0;
+uint64_t click_us = 0;
+uint16_t click_count = 0;
+
 // Core 1 counters: monotonic, read and differenced by core 0.
 volatile uint32_t spk_frames_total = 0;
 volatile uint32_t spk_drops_total = 0;
@@ -172,8 +177,41 @@ void __not_in_flash_func(stats_sent)(const uint8_t *packet, uint32_t queued_us, 
     }
 }
 
-void __not_in_flash_func(stats_usb_audio)(uint32_t frames) {
+void __not_in_flash_func(stats_usb_audio)(const int16_t *samples, uint32_t frames, uint32_t channels) {
     win.usb_audio_frames += frames;
+
+    // Click detection for tools/audio_latency.py on the haptics channels
+    // (the last two). The first loud sample after a quiet gap is a click;
+    // the rest of its burst only extends the gap.
+    constexpr int16_t threshold = 16384;
+    constexpr uint64_t quiet_gap_us = 200000;
+    bool loud = false;
+    for (uint32_t i = 0; i < frames && !loud; i++) {
+        const int16_t *frame = samples + i * channels;
+        for (uint32_t c = channels - 2; c < channels; c++) {
+            if (frame[c] >= threshold || frame[c] <= -threshold) {
+                loud = true;
+                break;
+            }
+        }
+    }
+    if (!loud) return;
+    const uint64_t now = time_us_64();
+    if (last_loud_us == 0 || now - last_loud_us > quiet_gap_us) {
+        click_us = now;
+        click_count++;
+    }
+    last_loud_us = now;
+}
+
+uint16_t stats_read_audio(uint8_t *buffer, uint16_t reqlen) {
+    StatsAudioReport r{};
+    r.version = STATS_AUDIO_REPORT_VERSION;
+    r.click_count = click_count;
+    r.click_age_us = click_us ? (uint32_t) std::min<uint64_t>(time_us_64() - click_us, UINT32_MAX) : 0;
+    const uint16_t n = std::min<uint16_t>(sizeof(r), reqlen);
+    memcpy(buffer, &r, n);
+    return n;
 }
 
 void __not_in_flash_func(stats_haptic_frame)(bool dropped) {

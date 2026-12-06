@@ -5,12 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-06
+
+First release of this fork, based on awalol/DS5Dongle v0.8.0.
+
 ### Added
 
 - A measurement build (`-DENABLE_STATS=ON`) and `tools/stats.py`, which show input and output delays, Bluetooth queue
   levels, dropped haptics frames, the audio rate and main loop stalls while you play. It also shows how strong the
-  haptics are and what converting them to 8 bits loses, and the rumble and trigger output the game sends. Normal
-  builds are unchanged.
+  haptics are and what converting them to 8 bits loses, the rumble and trigger output the game sends, and the
+  Bluetooth link's role, mode and input gaps. Normal builds are unchanged.
 - `tools/audio_latency.py`, which measures how long Windows takes to deliver haptics audio to the dongle (needs the
   measurement build), and `tools/speaker_loopback.py`, which compares `audio_buffer_length` values through the
   controller speaker and microphone.
@@ -54,7 +58,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   disconnecting. Pressing PS on another paired controller during the search still switches to it.
 - New installs default to single packet mode, which gets haptics and speaker audio to the controller about 10.7 ms
   sooner. Measured in a game, no haptics frames were dropped. Existing settings keep their value.
-
 - Normal builds no longer send log output to the UART pins: each message could stall the main loop, and with it
   Bluetooth and audio, for milliseconds. Build with `-DENABLE_UART_STDIO=ON` to restore it.
 - `tools/build-windows.ps1` builds this fork by default when run on its own.
@@ -71,3 +74,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - GitHub Actions are pinned to commit SHAs, and Dependabot proposes updates.
 - The project's own sources build with `-Wall -Wextra`, and CI fails on any warning in them
   (`-DDS5_WARNINGS_AS_ERRORS=ON`).
+
+[Unreleased]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/tona1337/DS5Dongle/releases/tag/v1.0.0-rc.1

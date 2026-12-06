@@ -7,6 +7,23 @@
 ***This repository only implements the core functionality of DS5Dongle — making a wireless controller appear as a wired
 connection. For additional features, please refer to [Community Fork](#Community-Fork)***
 
+## About this fork
+
+This is a fork of [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle). It focuses on reliability and latency, with
+the goal of making the controller feel as close as possible to one connected to a PS5. The rest of this README is
+upstream's documentation and applies here unless this section says otherwise. Changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
+
+Differences from upstream so far:
+
+- **No log output on the UART pins in normal builds.** Each log message could stall the dongle for milliseconds.
+  To read logs with a UART adapter, build with `-DENABLE_UART_STDIO=ON` (the debug build keeps its USB serial log).
+- **An outdated config tool or web page no longer resets your settings.** The firmware ignores a settings update
+  written for a different config version. The [web config](#configuration) works as long as it uses the same
+  config version as the firmware; `tools/config_tool.py` from this repository always does.
+- Several fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is
+  used. See the changelog for the full list.
+
 ## Overview
 
 This project enables the Raspberry Pi Pico2W (or other compatible board, e.g. the Waveshare RP2350B-Plus-W) to function as a Bluetooth bridge for the DualSense controller, allowing wireless connectivity with enhanced haptics support.
@@ -248,6 +265,12 @@ To build from source manually:
 3. Configure and build with the standard Pico SDK toolchain:
    `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO_SDK_PATH=<sdk>`
    then `cmake --build build --target ds5-bridge`
+
+Useful options for step 3:
+
+- `-DENABLE_UART_STDIO=ON` sends log output to the default UART pins (off by default, see
+  [About this fork](#about-this-fork)).
+- `-DDS5_WARNINGS_AS_ERRORS=ON` fails the build on any compiler warning in `src/`. CI builds with it on.
 
 On macOS, `tools/build-macos.sh` can prepare a repo-local Pico SDK checkout, prompt to install missing Homebrew build
 tools, initialize submodules, pin TinyUSB, and build the firmware:

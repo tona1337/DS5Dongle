@@ -37,8 +37,6 @@
 #define REPORT_SIZE_DOUBLE 547
 #define REPORT_ID_HAPTICS_ONLY 0x32
 #define REPORT_SIZE_HAPTICS_ONLY 142
-// #define VOLUME_GAIN       2
-// #define BUFFER_LENGTH     48
 #define MIC_CHANNELS      1
 #define MIC_FRAMES        480
 #define MIC_OPUS_SIZE     71   // bytes per opus-encoded mic frame from the DualSense
@@ -351,7 +349,6 @@ void __not_in_flash_func(audio_loop)() {
     WDL_ResampleSample *in_buf;
     int nframes = resampler.ResamplePrepare(frames, OUTPUT_CHANNELS, &in_buf);
 
-    // const float audio_gain = mute[0] ? 0.0f : powf(10.0f, get_config().speaker_volume / 20.0f);
     const float haptics_gain = cfg.haptics_gain;
 #if !DISABLE_SPEAKER_PROC
     if (!speaker_enabled) {
@@ -434,8 +431,6 @@ void audio_init() {
     // Increased microphone queues to depth 8 (~80ms buffer size).
     // This absorbs initial Opus encoder/decoder warm-up delays and mitigates
     // startup crackling/stuttering under Core 1 task schedulers.
-    // queue_init(&mic_fifo, sizeof(mic_element), 2);
-    // queue_init(&mic_decode_fifo, sizeof(mic_decode_element), 2);
     queue_init(&mic_fifo, sizeof(mic_element), 8);
     queue_init(&mic_decode_fifo, sizeof(mic_decode_element), 8);
 #if !DISABLE_SPEAKER_PROC

@@ -49,6 +49,11 @@ on:
         required: false
         type: boolean
         default: false
+      stats:
+        description: Also build the measurement UF2 (-DENABLE_STATS=ON, read with tools/stats.py); not for releases
+        required: false
+        type: boolean
+        default: false
 
 env:
   PICO_SDK_REF: 2.3.1
@@ -77,6 +82,7 @@ jobs:
           INPUT_PICOW: ${{ inputs.picow }}
           INPUT_WAVESHARE: ${{ inputs.waveshare }}
           INPUT_NO_BATT_LED_CHECK: ${{ inputs.no_batt_led_check }}
+          INPUT_STATS: ${{ inputs.stats }}
         run: |
           python3 - <<'PY'
           import json
@@ -135,6 +141,18 @@ jobs:
                       "cmake_args": "-DENABLE_BATT_LED=OFF",
                       "artifact": "",
                       "upload_artifact": False,
+                  }
+              )
+
+          if os.environ["INPUT_STATS"] == "true":
+              variants.append(
+                  {
+                      "id": "stats",
+                      "name": "Measurement firmware",
+                      "build_dir": "stats",
+                      "cmake_args": "-DENABLE_STATS=ON",
+                      "artifact": "ds5-bridge-stats",
+                      "upload_artifact": True,
                   }
               )
 

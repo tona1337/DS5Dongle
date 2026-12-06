@@ -43,3 +43,4 @@ jobs:
       picow: true
       waveshare: true
       no_batt_led_check: true
+      stats: true

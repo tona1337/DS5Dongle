@@ -24,6 +24,15 @@ void bt_register_data_callback(bt_data_callback_t callback);
 void bt_register_disconnect_callback(bt_disconnect_callback_t callback);
 bool bt_disconnect();
 bool bt_is_connected();
+
+struct BtLinkInfo {
+    uint8_t role;          // 0 the dongle is central, 1 peripheral, 0xFF no link
+    uint8_t mode;          // HCI mode: 0 active, 1 hold, 2 sniff
+    uint16_t interval;     // sniff/hold interval in 0.625 ms slots
+    uint32_t mode_changes; // since boot
+    uint32_t role_changes; // since boot
+};
+void bt_get_link_info(BtLinkInfo *info);
 void bt_write(const uint8_t *data, uint16_t len);
 void bt_get_signal_strength(int8_t *rssi);
 std::vector<uint8_t> get_feature_data(uint8_t reportId, uint16_t len);

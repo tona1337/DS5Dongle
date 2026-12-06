@@ -93,6 +93,13 @@ static uint16_t hid_interrupt_cid;
 static bt_data_callback_t bt_data_callback = nullptr;
 static bt_disconnect_callback_t bt_disconnect_callback = nullptr;
 static int8_t bt_rssi = 0;
+// Link state for the measurement build: the HCI mode (0 active, 2 sniff) and
+// its interval from the last Mode Change event, and how many mode and role
+// changes there have been since boot.
+static uint8_t link_mode = 0;
+static uint16_t link_interval = 0;
+static uint32_t link_mode_changes = 0;
+static uint32_t link_role_changes = 0;
 unordered_map<uint8_t, vector<uint8_t> > feature_data;
 // Bumped every time a feature report arrives on the HID control channel.
 // Used as a lightweight "response arrived" signal by get_feature_data_live().
@@ -124,6 +131,15 @@ bool bt_disconnect() {
     printf("[HCI] Disconnect requested handle=0x%04X reason=0x13\n", acl_handle);
     hci_send_cmd(&hci_disconnect, acl_handle, 0x13);
     return true;
+}
+
+void bt_get_link_info(BtLinkInfo *info) {
+    const bool connected = acl_handle != HCI_CON_HANDLE_INVALID;
+    info->role = connected ? (uint8_t) gap_get_role(acl_handle) : 0xFF;
+    info->mode = link_mode;
+    info->interval = link_interval;
+    info->mode_changes = link_mode_changes;
+    info->role_changes = link_role_changes;
 }
 
 bool bt_is_connected() {
@@ -749,6 +765,8 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             candidate_requires_sdp = false;
             acl_handle = HCI_CON_HANDLE_INVALID;
             bt_rssi = 0;
+            link_mode = 0;
+            link_interval = 0;
             hid_control_cid = 0;
             hid_interrupt_cid = 0;
             gpio_on_disconnect();
@@ -766,6 +784,26 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             if (search_after_disconnect) {
                 search_after_disconnect = false;
                 bt_start_search();
+            }
+            break;
+        }
+
+        case HCI_EVENT_MODE_CHANGE: {
+            if (hci_event_mode_change_get_status(packet) == ERROR_CODE_SUCCESS &&
+                hci_event_mode_change_get_handle(packet) == acl_handle) {
+                link_mode = hci_event_mode_change_get_mode(packet);
+                link_interval = hci_event_mode_change_get_interval(packet);
+                link_mode_changes++;
+                printf("[HCI] Mode change: mode %u interval %u slots\n", link_mode, link_interval);
+            }
+            break;
+        }
+
+        case HCI_EVENT_ROLE_CHANGE: {
+            if (hci_event_role_change_get_status(packet) == ERROR_CODE_SUCCESS) {
+                link_role_changes++;
+                printf("[HCI] Role change: now %s\n",
+                       hci_event_role_change_get_role(packet) == HCI_ROLE_MASTER ? "central" : "peripheral");
             }
             break;
         }

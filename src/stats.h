@@ -77,7 +77,7 @@ enum StatsSection : uint8_t {
 };
 
 #define STATS_LOOP_REPORT_ID 0xFD
-#define STATS_LOOP_REPORT_VERSION 1
+#define STATS_LOOP_REPORT_VERSION 2
 
 struct __attribute__((packed)) StatsSectionTiming {
     uint16_t max_us;      // longest single run in the window
@@ -85,13 +85,21 @@ struct __attribute__((packed)) StatsSectionTiming {
     uint32_t total_us;    // time spent in the window
 };
 
-// Payload of feature report 0xFD: where the main loop spends its time, since
-// the previous read of this report.
+// Payload of feature report 0xFD: where the main loop spends its time, and
+// the state of the Bluetooth link, since the previous read of this report.
 struct __attribute__((packed)) StatsLoopReport {
     uint8_t version;
     uint8_t section_count;
     uint16_t window_ms;
     StatsSectionTiming section[STATS_SEC_COUNT];
+
+    // Bluetooth link
+    uint8_t link_role;          // 0 the dongle is central, 1 peripheral, 0xFF no link
+    uint8_t link_mode;          // 0 active, 1 hold, 2 sniff
+    uint16_t link_interval;     // sniff interval in 0.625 ms slots
+    uint16_t link_mode_changes;
+    uint16_t link_role_changes;
+    uint16_t bt_in_gaps_over_5ms; // gaps between controller input reports
 };
 static_assert(sizeof(StatsLoopReport) <= 63, "must fit the 63-byte feature report");
 

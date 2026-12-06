@@ -57,6 +57,9 @@ class StatsLayoutTests(unittest.TestCase):
             for name, fmt in stats.SECTION_FIELDS:
                 members.append((f'{section}_{name}', f'section[{i}].{name}'))
                 fields.append((f'{section}_{name}', fmt))
+        for name, fmt in stats.LINK_FIELDS:
+            members.append((name, name))
+            fields.append((name, fmt))
         self.assertEqual(firmware_offsets('StatsLoopReport', members), python_offsets(fields))
         self.assertEqual(stats.LOOP_SIZE, struct.calcsize(stats.LOOP_FORMAT))
 

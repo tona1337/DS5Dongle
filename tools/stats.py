@@ -33,7 +33,9 @@ Columns:
         slowest part of the loop with its longest run
   wait  blocking Bluetooth control waits and the longest one
   link  received signal relative to the controller's ideal range: 0 is good,
-        negative is weaker (not dBm)
+        negative is weaker (not dBm); then the dongle's role (central or
+        peripheral) and the link mode (active, or sniff with its interval)
+  >5ms  (in the "in" column) gaps over 5 ms between controller reports
 
 Requires: pip install hidapi
 """
@@ -48,7 +50,7 @@ from config_tool import FEATURE_REPORT_LEN, open_device
 REPORT_STATS = 0xFC
 REPORT_VERSION = 1
 REPORT_LOOP = 0xFD
-LOOP_REPORT_VERSION = 1
+LOOP_REPORT_VERSION = 2
 
 FIELDS = (
     ("version", "B"),
@@ -91,9 +93,21 @@ NAMES = [n for n, _ in FIELDS]
 SECTIONS = ("bt_poll", "usb_task", "audio", "input", "button", "other")
 LOOP_HEADER = (("loop_version", "B"), ("section_count", "B"), ("loop_window_ms", "H"))
 SECTION_FIELDS = (("max_us", "H"), ("over_500us", "H"), ("total_us", "I"))
-LOOP_FORMAT = "<" + "".join(f for _, f in LOOP_HEADER) + "".join(f for _, f in SECTION_FIELDS) * len(SECTIONS)
+LINK_FIELDS = (
+    ("link_role", "B"),
+    ("link_mode", "B"),
+    ("link_interval", "H"),
+    ("link_mode_changes", "H"),
+    ("link_role_changes", "H"),
+    ("bt_in_gaps_over_5ms", "H"),
+)
+LOOP_FORMAT = ("<" + "".join(f for _, f in LOOP_HEADER) + "".join(f for _, f in SECTION_FIELDS) * len(SECTIONS)
+               + "".join(f for _, f in LINK_FIELDS))
 LOOP_SIZE = struct.calcsize(LOOP_FORMAT)
-LOOP_NAMES = [n for n, _ in LOOP_HEADER] + [f"{s}_{n}" for s in SECTIONS for n, _ in SECTION_FIELDS]
+LOOP_NAMES = ([n for n, _ in LOOP_HEADER] + [f"{s}_{n}" for s in SECTIONS for n, _ in SECTION_FIELDS]
+              + [n for n, _ in LINK_FIELDS])
+LINK_ROLES = {0: "central", 1: "peripheral", 0xFF: "none"}
+LINK_MODES = {0: "active", 1: "hold", 2: "sniff", 3: "park"}
 
 # Haptics levels, StatsHapticsReport in src/stats.h. Levels are 8-bit steps.
 REPORT_HAPTICS = 0xFF
@@ -186,7 +200,7 @@ def line(s):
     worst, worst_us = slowest_section(s)
     return (
         f"in {rate('bt_in_reports'):4.0f}Hz {ms(s['usb_in_lat_avg_us'])}/{ms(s['usb_in_lat_max_us'])}ms"
-        f" gap {ms(s['bt_in_gap_max_us'])} | "
+        f" gap {ms(s['bt_in_gap_max_us'])} >5ms {s['bt_in_gaps_over_5ms']:2} | "
         f"out {rate('usb_out_reports'):4.0f}/s {ms(s['ctl_lat_avg_us'])}/{ms(s['ctl_lat_max_us'])}ms | "
         f"aud {rate('aud_sent'):3.0f}/s {ms(s['aud_lat_avg_us'])}/{ms(s['aud_lat_max_us'])}ms"
         f" gap {ms(s['aud_gap_max_us'])} | "
@@ -198,8 +212,16 @@ def line(s):
         f"usb {rate('usb_audio_frames'):5.0f} | "
         f"loop {ms(s['loop_max_us'])}ms >1ms {s['loops_over_1ms']} ({worst} {ms(worst_us)}) | "
         f"wait {s['blocking_waits']}/{ms(s['blocking_max_us'])}ms | "
-        f"link {s['rssi']}{connected}"
+        f"link {s['rssi']} {link_state(s)}{connected}"
     )
+
+
+def link_state(s):
+    """The dongle's role and the link mode, e.g. 'peripheral/active' or 'central/sniff 7.5ms'."""
+    mode = LINK_MODES.get(s["link_mode"], str(s["link_mode"]))
+    if s["link_mode"] and s["link_interval"]:
+        mode += f" {s['link_interval'] * 0.625:.1f}ms"
+    return f"{LINK_ROLES.get(s['link_role'], str(s['link_role']))}/{mode}"
 
 
 def haptics_levels(windows):
@@ -288,6 +310,10 @@ def summary(windows):
         *section_lines,
         f"  Blocking waits: {tot['blocking_waits']}, worst {ms(worst['blocking_max_us'])} ms",
         f"  Link quality: {min(link) if link else '?'} to {max(link) if link else '?'} (0 is good)",
+        f"  Link: dongle {link_state(windows[-1])} at the end, "
+        f"{sum(s['link_mode_changes'] for s in windows)} mode changes, "
+        f"{sum(s['link_role_changes'] for s in windows)} role changes, "
+        f"input gaps over 5 ms: {sum(s['bt_in_gaps_over_5ms'] for s in windows) / seconds if seconds else 0:.1f}/s",
         f"  Windows with dropped haptics or packets: {with_drops} of {len(windows)}",
     ))
 

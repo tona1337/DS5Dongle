@@ -78,6 +78,11 @@ struct SectionWindow {
 };
 SectionWindow sections[STATS_SEC_COUNT]{};
 uint64_t loop_window_start_us = 0;
+// Link counters for report 0xFD: gaps since its last read, and the
+// monotonic BtLinkInfo counters as of that read.
+uint32_t loop_gaps_over_5ms = 0;
+uint32_t link_mode_changes_seen = 0;
+uint32_t link_role_changes_seen = 0;
 
 // Click detection for the audio latency test, see stats_usb_audio().
 uint64_t last_loud_us = 0;
@@ -155,8 +160,9 @@ void __not_in_flash_func(stats_loop_tick)() {
 void __not_in_flash_func(stats_bt_input)() {
     const uint64_t now = time_us_64();
     if (last_bt_in_us != 0) {
-        win.bt_in_gap_max_us = std::max(win.bt_in_gap_max_us,
-                                        (uint32_t) std::min<uint64_t>(now - last_bt_in_us, UINT32_MAX));
+        const uint32_t gap = (uint32_t) std::min<uint64_t>(now - last_bt_in_us, UINT32_MAX);
+        win.bt_in_gap_max_us = std::max(win.bt_in_gap_max_us, gap);
+        if (gap > 5000) loop_gaps_over_5ms++;
     }
     win.bt_in_reports++;
     last_bt_in_us = now;
@@ -369,6 +375,18 @@ uint16_t stats_read_loop(uint8_t *buffer, uint16_t reqlen) {
         sections[i] = SectionWindow{};
     }
     loop_window_start_us = now;
+
+    BtLinkInfo link{};
+    bt_get_link_info(&link);
+    r.link_role = link.role;
+    r.link_mode = link.mode;
+    r.link_interval = link.interval;
+    r.link_mode_changes = sat16(link.mode_changes - link_mode_changes_seen);
+    r.link_role_changes = sat16(link.role_changes - link_role_changes_seen);
+    link_mode_changes_seen = link.mode_changes;
+    link_role_changes_seen = link.role_changes;
+    r.bt_in_gaps_over_5ms = sat16(loop_gaps_over_5ms);
+    loop_gaps_over_5ms = 0;
 
     const uint16_t n = std::min<uint16_t>(sizeof(r), reqlen);
     memcpy(buffer, &r, n);

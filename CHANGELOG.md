@@ -42,7 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Build and CI
 
-- The host tests run on every push.
+- The host tests and firmware builds run on every pull request into `master`, including pull requests from forks.
 - Branch builds run with read-only repository access; only the release upload job can write.
 - GitHub Actions are pinned to commit SHAs, and Dependabot proposes updates.
 - The project's own sources build with `-Wall -Wextra`, and CI fails on any warning in them

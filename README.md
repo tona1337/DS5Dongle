@@ -21,8 +21,32 @@ Differences from upstream so far:
 - **An outdated config tool or web page no longer resets your settings.** The firmware ignores a settings update
   written for a different config version. The [web config](#configuration) works as long as it uses the same
   config version as the firmware; `tools/config_tool.py` from this repository always does.
+- **Lower input delay.** Controller reports go to USB as soon as they arrive, and new installs default to the
+  real-time polling mode. See [Latency settings](#latency-settings).
 - Several fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is
   used. See the changelog for the full list.
+
+### Latency settings
+
+**Polling rate** (`polling_rate_mode`). The PC asks the dongle for input every 4, 2 or 1 ms (250, 500, 1000 Hz), or
+in real-time mode every 1 ms but only receives new controller reports, never repeats. Measured in a game, the delay
+from a controller report reaching the dongle to the PC reading it averaged:
+
+| Mode | Average delay |
+|---|---|
+| 0: 250 Hz | 4.5 ms |
+| 2: 1000 Hz | 1.3 ms |
+| 3: real-time (default for new installs) | 0.9 ms |
+
+The fixed rates repeat the last report whenever nothing new has arrived, as a wired controller does; a new report can
+then wait behind a repeat. Use them only if a game misbehaves in real-time mode. Reconnect the dongle after changing
+this setting. An existing configuration keeps its value.
+
+**Packet mode** (`packet_mode`). Haptics and controller speaker audio travel in 10.7 ms frames. Double packet mode
+(default) sends two frames per Bluetooth packet; single packet mode sends each frame on its own, which gets haptics and
+speaker audio to the controller about 10.7 ms sooner but sends twice as many packets. Single packet mode is the
+lower-latency choice when the Bluetooth link is good; keep double packet mode if haptics stutter or the speaker
+crackles at a distance or with Wi-Fi interference.
 
 ## Overview
 

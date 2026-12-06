@@ -23,6 +23,8 @@ Differences from upstream so far:
   config version as the firmware; `tools/config_tool.py` from this repository always does.
 - **Lower input delay.** Controller reports go to USB as soon as they arrive, and new installs default to the
   real-time polling mode. See [Latency settings](#latency-settings).
+- **Searches for controllers only when you ask.** Click BOOTSEL to pair; the radio does not search on its own. See
+  [Pairing the Controller](#pairing-the-controller).
 - Several fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is
   used. See the changelog for the full list.
 
@@ -94,34 +96,35 @@ You have two options:
 
 ### Pairing the Controller
 
-1. Put the DualSense controller into Bluetooth pairing mode
-2. Wait for the Pico2W to detect and connect
-3. Once connected, the device will appear on the host system
+1. Plug in the Pico and click its **BOOTSEL** button once. The onboard LED blinks while the dongle searches, for about
+   38 seconds.
+2. Put the DualSense into pairing mode: hold **PS + Create/Share** until the light bar flashes.
+3. Once connected, the LED stays on and the controller appears on the host system.
 
-***You may need to replug the Pico when the controller is in pairing mode.***
+The dongle only searches after a click; the rest of the time its radio only waits for paired controllers. A paired
+controller reconnects by itself when you press PS, even after the dongle is unplugged or the PC restarts.
 
 ### BOOTSEL button: switch, reboot, or clear controllers
 
 While the firmware is running, the Pico's **BOOTSEL button** doubles as a
 controller and reset control — no unplugging or re-flashing needed:
 
-- **Short press (click):**
-  - If a controller is connected, the current one is disconnected (its pairing is
-    kept, so it can reconnect later). Use this to free the dongle for a different
-    already-paired controller.
-  - If nothing is connected, a 30-second scan starts to pair a new controller.
-    Put the DualSense into pairing mode (hold **PS + Create/Share** until the
-    light bar flashes) while the scan runs.
-- **Double click:** **Reboot the Pico** — a normal firmware restart: re-enters
-  pairing inquiry, drops the current connection, and recovers from a transient
-  glitch. (Clicks register after a brief pause, to allow for a second/third click.)
+- **Short press (click):** **Search for a controller** for about 38 seconds (the
+  LED blinks). A connected controller is disconnected first; its pairing is kept,
+  so it can reconnect later. During the search, either put a new DualSense into
+  pairing mode (hold **PS + Create/Share** until the light bar flashes), or press
+  PS on a different already-paired controller to switch to it.
+- **Double click:** **Reboot the Pico** — a normal firmware restart: drops the
+  current connection and recovers from a transient glitch. It does not start a
+  search. (Clicks register after a brief pause, to allow for a second/third click.)
 - **Triple click:** **Reboot into BOOTSEL** — the dongle re-enumerates as a USB
   mass-storage drive so you can drag on a new `.uf2`, without holding BOOTSEL while
   plugging in.
 - **Long press (~1.5 s):** Disconnect and **forget every paired controller** — all
   stored pairings are deleted and blacklisted so they won't silently auto-reconnect,
   even across a power cycle. The onboard LED flashes six times to confirm. To use a
-  forgotten controller again, put it back into **PS + Create/Share** pairing mode.
+  forgotten controller again, click to search and put it back into
+  **PS + Create/Share** pairing mode.
 
 > Triple click is a software path into the bootloader; you can also still enter it
 > the hardware way by holding BOOTSEL **while plugging in** the Pico (see

@@ -381,8 +381,16 @@ endif()
 pico_set_program_name(ds5-bridge "ds5-bridge")
 pico_set_program_version(ds5-bridge "${VERSION}")
 
-# Modify the below lines to enable/disable output over UART/USB
-pico_enable_stdio_uart(ds5-bridge 1)
+# printf output. UART logging is off by default: at 115200 baud each message
+# blocks the main loop for milliseconds once the UART FIFO fills, which also
+# stalls Bluetooth and audio. Turn it on to read logs with a UART adapter on
+# the default UART pins.
+option(ENABLE_UART_STDIO "Send printf output to the default UART pins" OFF)
+if (ENABLE_UART_STDIO OR WAKE_DEBUG)
+        pico_enable_stdio_uart(ds5-bridge 1)
+else ()
+        pico_enable_stdio_uart(ds5-bridge 0)
+endif ()
 pico_enable_stdio_usb(ds5-bridge ${ENABLE_SERIAL_VALUE})
 
 # Add the standard include files to the build

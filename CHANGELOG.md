@@ -36,6 +36,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Controller input reaches the PC sooner: reports go to USB as soon as they arrive instead of on the next main loop
+  pass, and new installs default to the real-time polling mode instead of 500 Hz. Measured in a game, the average
+  delay from the dongle to the PC is 0.9 ms in real-time mode, against 1.3 ms at 1000 Hz and 4.5 ms at 250 Hz.
+  Existing settings keep their polling mode.
+
 - Normal builds no longer send log output to the UART pins: each message could stall the main loop, and with it
   Bluetooth and audio, for milliseconds. Build with `-DENABLE_UART_STDIO=ON` to restore it.
 - `tools/build-windows.ps1` builds this fork by default when run on its own.

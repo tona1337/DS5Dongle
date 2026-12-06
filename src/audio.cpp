@@ -342,7 +342,7 @@ void __not_in_flash_func(audio_loop)() {
     if (frames == 0) {
         return;
     }
-    stats_usb_audio(frames);
+    stats_usb_audio(raw, frames, INPUT_CHANNELS);
 
 #if !DISABLE_SPEAKER_PROC
     static float audio_buf[512 * 2];

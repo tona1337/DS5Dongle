@@ -93,6 +93,20 @@ struct __attribute__((packed)) StatsLoopReport {
 };
 static_assert(sizeof(StatsLoopReport) <= 63, "must fit the 63-byte feature report");
 
+#define STATS_AUDIO_REPORT_ID 0xFE
+#define STATS_AUDIO_REPORT_VERSION 1
+
+// Payload of feature report 0xFE: the last click tools/audio_latency.py
+// played into the haptics channels. A click is a haptics sample of at least
+// half full scale after 200 ms of quieter audio. The host turns the age into
+// an arrival time on its own clock.
+struct __attribute__((packed)) StatsAudioReport {
+    uint8_t version;
+    uint16_t click_count;   // clicks detected since boot
+    uint32_t click_age_us;  // time since the last one was read from USB
+};
+static_assert(sizeof(StatsAudioReport) <= 63, "must fit the 63-byte feature report");
+
 #if ENABLE_STATS
 
 #include "hardware/timer.h"
@@ -105,7 +119,7 @@ void stats_usb_input_complete();
 void stats_usb_output();
 void stats_send_queued(bool queued, uint8_t level);
 void stats_sent(const uint8_t *packet, uint32_t queued_us, bool ok);
-void stats_usb_audio(uint32_t frames);
+void stats_usb_audio(const int16_t *samples, uint32_t frames, uint32_t channels);
 void stats_haptic_frame(bool dropped);
 void stats_spk_pcm_drop();
 void stats_spk_frame(bool dropped);     // core 1
@@ -113,6 +127,7 @@ void stats_blocking_wait(uint32_t us);
 void stats_section_end(StatsSection section, uint32_t start_us);
 uint16_t stats_read(uint8_t *buffer, uint16_t reqlen);
 uint16_t stats_read_loop(uint8_t *buffer, uint16_t reqlen);
+uint16_t stats_read_audio(uint8_t *buffer, uint16_t reqlen);
 
 // Times one main loop section from construction to the end of its scope.
 class StatsSectionTimer {
@@ -137,7 +152,7 @@ static inline void stats_usb_input_complete() {}
 static inline void stats_usb_output() {}
 static inline void stats_send_queued(bool, uint8_t) {}
 static inline void stats_sent(const uint8_t *, uint32_t, bool) {}
-static inline void stats_usb_audio(uint32_t) {}
+static inline void stats_usb_audio(const int16_t *, uint32_t, uint32_t) {}
 static inline void stats_haptic_frame(bool) {}
 static inline void stats_spk_pcm_drop() {}
 static inline void stats_spk_frame(bool) {}

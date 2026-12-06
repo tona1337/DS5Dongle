@@ -228,6 +228,9 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     if (report_type == HID_REPORT_TYPE_FEATURE && report_id == STATS_LOOP_REPORT_ID) {
         return stats_read_loop(buffer, reqlen);
     }
+    if (report_type == HID_REPORT_TYPE_FEATURE && report_id == STATS_AUDIO_REPORT_ID) {
+        return stats_read_audio(buffer, reqlen);
+    }
 #endif
 
     if (is_pico_cmd(report_id)) {

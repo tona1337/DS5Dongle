@@ -41,6 +41,12 @@ USBGetStateData interrupt_in_data{};
 
 bool report_dirty = false;
 
+// Dock detection: the controller must report dock contact for 2 s in a row
+// before sleep / disconnect fires. Reset on every disconnect so a reconnect
+// starts a fresh 2 s window.
+static bool dock_latched = false;
+static uint64_t dock_start_us = 0;
+
 void __not_in_flash_func(interrupt_loop)() {
     if (usb_keyboard_only || usb_reconfiguring || !tud_hid_ready()) return;
 
@@ -121,8 +127,6 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
         // sustained dock contact for 2 seconds before triggering sleep / disconnect.
         // This prevents accidental triggers if the controller is momentarily placed
         // or adjusted in the cradle.
-        static bool dock_latched = false;
-        static uint64_t dock_start_us = 0;
         const bool docked = (data[56] >> 6) & 1;
         const uint64_t now_us = time_us_64();
         if (!docked) {
@@ -168,6 +172,39 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
         battery_led_note_report();
 #endif
     }
+}
+
+// The input report the host sees while no controller is connected: sticks
+// centred, nothing pressed or touched, no headset or dock, and the battery
+// reported as fully charged rather than empty, so neither the host nor the
+// low-battery LED warns about a controller that is not there.
+static USBGetStateData neutral_input_report() {
+    USBGetStateData report{};
+    report.LeftStickX = 0x80;
+    report.LeftStickY = 0x80;
+    report.RightStickX = 0x80;
+    report.RightStickY = 0x80;
+    report.SeqNo = 0x01;
+    report.DPad = None;
+    report.Touch.Finger[0].NotTouching = 1;
+    report.Touch.Finger[1].NotTouching = 1;
+    report.Power = Complete;
+    return report;
+}
+
+// Called by bt.cpp once the controller link is gone. Sends the neutral report
+// so the host releases every button and stick, and lets the shortcut and
+// touchpad-mouse state machines release anything they hold.
+static void on_bt_disconnect() {
+    interrupt_in_data = neutral_input_report();
+    set_headset(false);
+    dock_latched = false;
+    dock_start_us = 0;
+    if (!usb_keyboard_only && !usb_reconfiguring) {
+        button_shortcut_tick(interrupt_in_data);
+        touchpad_mouse_tick(interrupt_in_data);
+    }
+    report_dirty = true;
 }
 
 // Invoked when received GET_REPORT control request
@@ -417,6 +454,7 @@ int main() {
 
     bt_init();
     bt_register_data_callback(on_bt_data);
+    bt_register_disconnect_callback(on_bt_disconnect);
 
     audio_init();
 

@@ -271,6 +271,22 @@ Useful options for step 3:
 - `-DENABLE_UART_STDIO=ON` sends log output to the default UART pins (off by default, see
   [About this fork](#about-this-fork)).
 - `-DDS5_WARNINGS_AS_ERRORS=ON` fails the build on any compiler warning in `src/`. CI builds with it on.
+- `-DENABLE_STATS=ON` builds the measurement firmware, see below.
+
+### Measurement build
+
+The measurement firmware records input and output delays, Bluetooth queue levels, dropped haptics frames, the
+audio rate and main loop stalls. It behaves like the normal firmware otherwise. Pull request builds upload it as the
+`ds5-bridge-stats` artifact; it is not part of releases.
+
+Flash it, connect the controller, then run (needs `pip install hidapi`):
+
+```sh
+python tools/stats.py                # one line per second; Ctrl+C prints a summary
+python tools/stats.py --csv run.csv  # also save every second to a CSV file
+```
+
+The column meanings are listed at the top of `tools/stats.py`.
 
 On macOS, `tools/build-macos.sh` can prepare a repo-local Pico SDK checkout, prompt to install missing Homebrew build
 tools, initialize submodules, pin TinyUSB, and build the firmware:

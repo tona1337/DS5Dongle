@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A measurement build (`-DENABLE_STATS=ON`) and `tools/stats.py`, which show input and output delays, Bluetooth queue
+  levels, dropped haptics frames, the audio rate and main loop stalls while you play. Normal builds are unchanged.
+
 ### Fixed
 
 - After a controller disconnects, the dongle reports a neutral controller to the host. It used to replay a captured

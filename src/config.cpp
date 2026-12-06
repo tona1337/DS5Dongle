@@ -102,7 +102,7 @@ void config_valid() {
     }
     if (body->audio_buffer_length < 16 || body->audio_buffer_length > 128) {
         body->audio_buffer_length = 48;
-        printf("[Config] haptics_buffer_length is invalid\n");
+        printf("[Config] audio_buffer_length is invalid\n");
     }
     if (body->controller_mode > 2) {
         body->controller_mode = 2;

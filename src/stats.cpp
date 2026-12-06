@@ -18,6 +18,7 @@
 #include "config.h"
 #include "pico.h"
 #include "pico/time.h"
+#include "utils.h"
 
 extern bool spk_active;
 
@@ -102,6 +103,18 @@ struct HapticsWindow {
 HapticsWindow hap{};
 uint64_t hap_window_start_us = 0;
 
+// Rumble and trigger output from the host, also reported through 0xFF.
+struct OutputWindow {
+    uint32_t rumble_reports;
+    uint32_t rumble_improved;
+    uint32_t rumble_active;
+    uint8_t heavy_peak;
+    uint8_t light_peak;
+    uint32_t trigger_reports;
+};
+OutputWindow output{};
+uint8_t rumble_reduction = 0xFF;
+
 // Core 1 counters: monotonic, read and differenced by core 0.
 volatile uint32_t spk_frames_total = 0;
 volatile uint32_t spk_drops_total = 0;
@@ -167,8 +180,20 @@ void __not_in_flash_func(stats_usb_input_complete)() {
     usb_in_pending_us = 0;
 }
 
-void __not_in_flash_func(stats_usb_output)() {
+void __not_in_flash_func(stats_usb_output)(const SetStateData &state) {
     win.usb_out_reports++;
+    if (state.EnableRumbleEmulation || state.EnableImprovedRumbleEmulation) {
+        // Copies: std::max cannot bind references to packed fields.
+        const uint8_t heavy = state.RumbleEmulationLeft;
+        const uint8_t light = state.RumbleEmulationRight;
+        output.rumble_reports++;
+        if (state.EnableImprovedRumbleEmulation) output.rumble_improved++;
+        if (heavy || light) output.rumble_active++;
+        output.heavy_peak = std::max(output.heavy_peak, heavy);
+        output.light_peak = std::max(output.light_peak, light);
+    }
+    if (state.AllowLeftTriggerFFB || state.AllowRightTriggerFFB) output.trigger_reports++;
+    if (state.AllowMotorPowerLevel) rumble_reduction = state.RumbleMotorPowerReduction;
 }
 
 void __not_in_flash_func(stats_send_queued)(bool queued, uint8_t level) {
@@ -293,7 +318,15 @@ uint16_t stats_read_haptics(uint8_t *buffer, uint16_t reqlen) {
     r.mean_x100 = active ? sat16((uint64_t) (hap.sum / (float) active * 100.0f + 0.5f)) : 0;
     r.round_loss_x100 = share_x100(hap.round_loss, hap.sum);
     r.clip_loss_x100 = share_x100(hap.clip_loss, hap.sum);
+    r.rumble_reports = sat16(output.rumble_reports);
+    r.rumble_improved = sat16(output.rumble_improved);
+    r.rumble_active = sat16(output.rumble_active);
+    r.rumble_heavy_peak = output.heavy_peak;
+    r.rumble_light_peak = output.light_peak;
+    r.trigger_reports = sat16(output.trigger_reports);
+    r.rumble_reduction = rumble_reduction;
     hap = HapticsWindow{};
+    output = OutputWindow{};
     hap_window_start_us = now;
 
     const uint16_t n = std::min<uint16_t>(sizeof(r), reqlen);

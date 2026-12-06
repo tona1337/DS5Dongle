@@ -284,7 +284,6 @@ static void forward_output_report(uint8_t const *data, uint16_t len) {
     if (len == 0) {
         return;
     }
-    stats_usb_output();
     uint8_t outputData[78]{};
     outputData[0] = 0x31;
     outputData[1] = reportSeqCounter << 4;
@@ -295,6 +294,7 @@ static void forward_output_report(uint8_t const *data, uint16_t len) {
     // instead of being read from past the end of the transfer.
     const uint16_t n = len < sizeof(SetStateData) ? len : (uint16_t) sizeof(SetStateData);
     memcpy(&state, data, n);
+    stats_usb_output(state); // as the host sent it, before the settings below
 
     const auto &config = get_config();
     if (config.trigger_reduce > 0) {

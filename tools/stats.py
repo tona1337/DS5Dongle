@@ -25,6 +25,8 @@ Columns:
   hap   haptics frames per second and frames dropped before sending
   lvl   average/highest haptics level sent to the controller, in 8-bit steps
         (127 is full scale); the average leaves out silence
+  rmb   highest heavy/light rumble motor value the PC asked for (0-255)
+  trg   reports from the PC that set a trigger effect
   spk   speaker frames per second and frames dropped
   usb   audio sample rate the PC is sending (should be close to 48000)
   loop  longest main loop pass, how many passes took over 1 ms, and the
@@ -111,6 +113,13 @@ HAPTICS_FIELDS = (
     ("hap_mean_x100", "H"),
     ("hap_round_loss_x100", "H"),
     ("hap_clip_loss_x100", "H"),
+    ("rumble_reports", "H"),
+    ("rumble_improved", "H"),
+    ("rumble_active", "H"),
+    ("rumble_heavy_peak", "B"),
+    ("rumble_light_peak", "B"),
+    ("trigger_reports", "H"),
+    ("rumble_reduction", "B"),
 )
 HAPTICS_FORMAT = "<" + "".join(f for _, f in HAPTICS_FIELDS)
 HAPTICS_SIZE = struct.calcsize(HAPTICS_FORMAT)
@@ -184,6 +193,7 @@ def line(s):
         f"q {s['send_queue_max']} drop {s['send_queue_drops']} | "
         f"hap {rate('haptic_frames'):3.0f} drop {s['haptic_drops']} | "
         f"lvl {s['hap_mean_x100'] / 100:5.1f}/{s['hap_out_peak_x100'] / 100:5.1f} | "
+        f"rmb {s['rumble_heavy_peak']:3}/{s['rumble_light_peak']:3} trg {s['trigger_reports']:3} | "
         f"spk {rate('spk_frames'):3.0f} drop {s['spk_drops']} | "
         f"usb {rate('usb_audio_frames'):5.0f} | "
         f"loop {ms(s['loop_max_us'])}ms >1ms {s['loops_over_1ms']} ({worst} {ms(worst_us)}) | "
@@ -214,6 +224,23 @@ def haptics_levels(windows):
         f"    strength lost: {weighted('hap_round_loss_x100'):.1f}% to rounding toward zero, "
         f"{weighted('hap_clip_loss_x100'):.1f}% to clipping",
     ]
+
+
+def rumble_summary(windows):
+    """Summary lines on the rumble and trigger output the PC sent."""
+    reports = sum(s["rumble_reports"] for s in windows)
+    improved = sum(s["rumble_improved"] for s in windows)
+    active = sum(s["rumble_active"] for s in windows)
+    triggers = sum(s["trigger_reports"] for s in windows)
+    reduction = windows[-1]["rumble_reduction"]
+    lines = [f"  Rumble:  {reports} reports with rumble emulation"
+             + (f" ({improved} asking for the improved mode), {active} with a motor running, "
+                f"highest heavy {max(s['rumble_heavy_peak'] for s in windows)}, "
+                f"light {max(s['rumble_light_peak'] for s in windows)} of 255" if reports else "")]
+    lines.append(f"  Triggers: {triggers} reports setting a trigger effect")
+    lines.append("  Rumble strength reduction from the PC: "
+                 + ("never set" if reduction == 0xFF else f"{reduction} (x 12.5%)"))
+    return lines
 
 
 def summary(windows):
@@ -253,6 +280,7 @@ def summary(windows):
         f"L2CAP errors {tot['l2cap_errors']}",
         f"  Haptics: {per_s('haptic_frames'):.1f} frames/s, dropped {tot['haptic_drops']}",
         *haptics_levels(windows),
+        *rumble_summary(windows),
         f"  Speaker: {per_s('spk_frames'):.1f} frames/s, dropped {tot['spk_drops']}",
         f"  USB audio from PC: {per_s('usb_audio_frames'):.1f} Hz",
         f"  Main loop: {per_s('loops'):.0f} passes/s, worst {ms(worst['loop_max_us'])} ms, "

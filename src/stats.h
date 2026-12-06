@@ -12,6 +12,8 @@
 
 #include <cstdint>
 
+struct SetStateData;
+
 #define STATS_REPORT_ID 0xFC
 #define STATS_REPORT_VERSION 1
 
@@ -110,10 +112,11 @@ static_assert(sizeof(StatsAudioReport) <= 63, "must fit the 63-byte feature repo
 #define STATS_HAPTICS_REPORT_ID 0xFF
 #define STATS_HAPTICS_REPORT_VERSION 1
 
-// Payload of feature report 0xFF: how strong the haptics are, since the
-// previous read of this report. Levels are in 8-bit steps (127 is full scale)
-// of the 3 kHz samples sent to the controller, before they are rounded, so
-// they show what the conversion to 8 bits loses. Counts cover both channels.
+// Payload of feature report 0xFF: how strong the haptics are, and what rumble
+// and trigger output the host sends, since the previous read of this report.
+// Haptics levels are in 8-bit steps (127 is full scale) of the 3 kHz samples
+// sent to the controller, before they are rounded, so they show what the
+// conversion to 8 bits loses. Haptics counts cover both channels.
 struct __attribute__((packed)) StatsHapticsReport {
     uint8_t version;
     uint16_t window_ms;
@@ -129,6 +132,15 @@ struct __attribute__((packed)) StatsHapticsReport {
     uint16_t mean_x100;       // average level of the samples that are not silent
     uint16_t round_loss_x100; // share of the total level lost to rounding toward zero, 0.01 %
     uint16_t clip_loss_x100;  // share lost to clipping, 0.01 %
+
+    // Output reports from the host (rumble, triggers)
+    uint16_t rumble_reports;   // with a rumble emulation flag set
+    uint16_t rumble_improved;  // of those, asking for the improved emulation
+    uint16_t rumble_active;    // of those, with a motor value above zero
+    uint8_t rumble_heavy_peak; // highest heavy (left) motor value
+    uint8_t rumble_light_peak; // highest light (right) motor value
+    uint16_t trigger_reports;  // setting a left or right trigger effect
+    uint8_t rumble_reduction;  // last RumbleMotorPowerReduction with its allow flag, 0xFF if never
 };
 static_assert(sizeof(StatsHapticsReport) <= 63, "must fit the 63-byte feature report");
 
@@ -141,7 +153,7 @@ void stats_bt_input();
 void stats_usb_input_queued();
 void stats_usb_input_failed();
 void stats_usb_input_complete();
-void stats_usb_output();
+void stats_usb_output(const SetStateData &state);
 void stats_send_queued(bool queued, uint8_t level);
 void stats_sent(const uint8_t *packet, uint32_t queued_us, bool ok);
 void stats_usb_audio(const int16_t *samples, uint32_t frames, uint32_t channels);
@@ -176,7 +188,7 @@ static inline void stats_bt_input() {}
 static inline void stats_usb_input_queued() {}
 static inline void stats_usb_input_failed() {}
 static inline void stats_usb_input_complete() {}
-static inline void stats_usb_output() {}
+static inline void stats_usb_output(const SetStateData &) {}
 static inline void stats_send_queued(bool, uint8_t) {}
 static inline void stats_sent(const uint8_t *, uint32_t, bool) {}
 static inline void stats_usb_audio(const int16_t *, uint32_t, uint32_t) {}

@@ -34,15 +34,20 @@
 #define ENABLE_SERIAL 0
 #endif
 
-// Vendor feature report 0xFC (63 bytes): the measurement counters, see
-// stats.h. Only the measurement build declares it.
+// Vendor feature reports 0xFC and 0xFD (63 bytes each): the measurement
+// counters and main loop timings, see stats.h. Only the measurement build
+// declares them.
 #if ENABLE_STATS
 #define STATS_FEATURE_DESC \
     0x85, 0xFC, /* Report ID (Measurement counters) */ \
     0x09, 0x3D, /* Usage (Vendor 0x3D) */ \
     0x95, 0x3F, /* Report Count (63) */ \
+    0xB1, 0x02, /* Feature (Data,Var,Abs) */ \
+    0x85, 0xFD, /* Report ID (Main loop timings) */ \
+    0x09, 0x3E, /* Usage (Vendor 0x3E) */ \
+    0x95, 0x3F, /* Report Count (63) */ \
     0xB1, 0x02, /* Feature (Data,Var,Abs) */
-constexpr uint16_t STATS_FEATURE_DESC_LEN = 8;
+constexpr uint16_t STATS_FEATURE_DESC_LEN = 16;
 #else
 #define STATS_FEATURE_DESC
 constexpr uint16_t STATS_FEATURE_DESC_LEN = 0;

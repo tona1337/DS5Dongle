@@ -1,7 +1,7 @@
 """Host regression: python tests/test_stats.py (requires g++ on PATH).
 
-tools/stats.py decodes feature report 0xFC by hand; this keeps its field list
-in step with StatsReport in src/stats.h.
+tools/stats.py decodes feature reports 0xFC and 0xFD by hand; this keeps its
+field lists in step with StatsReport and StatsLoopReport in src/stats.h.
 """
 from pathlib import Path
 import struct
@@ -15,38 +15,60 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import stats  # noqa: E402
 
 
-class StatsLayoutTests(unittest.TestCase):
-    def test_layout_matches_firmware(self):
-        # Offsets as tools/stats.py sees them.
-        expected = []
-        offset = 0
-        for name, fmt in stats.FIELDS:
-            expected.append(f'{name} {offset}')
-            offset += struct.calcsize('<' + fmt)
-        expected.append(f'size {offset}')
+def python_offsets(fields):
+    """name offset lines for (name, struct format) pairs, plus the size."""
+    lines, offset = [], 0
+    for name, fmt in fields:
+        lines.append(f'{name} {offset}')
+        offset += struct.calcsize('<' + fmt)
+    return lines + [f'size {offset}']
 
-        # Offsets as the firmware compiler lays out the packed struct.
-        prints = ''.join(
-            f'    std::printf("{name} %zu\\n", offsetof(StatsReport, {name}));\n'
-            for name, _ in stats.FIELDS)
-        source = ('#include <cstddef>\n#include <cstdio>\n#include "stats.h"\n'
-                  'int main() {\n' + prints +
-                  '    std::printf("size %zu\\n", sizeof(StatsReport));\n}\n')
-        with tempfile.TemporaryDirectory() as directory:
-            tmp = Path(directory)
-            (tmp / 'layout.cpp').write_text(source)
-            exe = tmp / 'layout.exe'
-            subprocess.run(['g++', '-std=c++17', '-I', str(ROOT / 'src'),
-                            str(tmp / 'layout.cpp'), '-o', str(exe)], check=True)
-            actual = subprocess.run([str(exe)], check=True, capture_output=True,
-                                    text=True).stdout.split('\n')
-        self.assertEqual([l for l in actual if l], expected)
-        self.assertEqual(stats.SIZE, offset)
+
+def firmware_offsets(struct_name, members):
+    """The same lines, as the compiler lays out the packed struct."""
+    prints = ''.join(
+        f'    std::printf("{name} %zu\\n", offsetof({struct_name}, {member}));\n'
+        for name, member in members)
+    source = ('#include <cstddef>\n#include <cstdio>\n#include "stats.h"\n'
+              'int main() {\n' + prints +
+              f'    std::printf("size %zu\\n", sizeof({struct_name}));\n}}\n')
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        (tmp / 'layout.cpp').write_text(source)
+        exe = tmp / 'layout.exe'
+        subprocess.run(['g++', '-std=c++17', '-I', str(ROOT / 'src'),
+                        str(tmp / 'layout.cpp'), '-o', str(exe)], check=True)
+        out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
+    return [line for line in out.split('\n') if line]
+
+
+class StatsLayoutTests(unittest.TestCase):
+    def test_counters_layout_matches_firmware(self):
+        members = [(name, name) for name, _ in stats.FIELDS]
+        self.assertEqual(firmware_offsets('StatsReport', members), python_offsets(stats.FIELDS))
+
+    def test_loop_layout_matches_firmware(self):
+        header = (('loop_version', 'version'), ('section_count', 'section_count'),
+                  ('loop_window_ms', 'window_ms'))
+        members = list(header)
+        fields = list(stats.LOOP_HEADER)
+        for i, section in enumerate(stats.SECTIONS):
+            for name, fmt in stats.SECTION_FIELDS:
+                members.append((f'{section}_{name}', f'section[{i}].{name}'))
+                fields.append((f'{section}_{name}', fmt))
+        self.assertEqual(firmware_offsets('StatsLoopReport', members), python_offsets(fields))
+        self.assertEqual(stats.LOOP_SIZE, struct.calcsize(stats.LOOP_FORMAT))
 
     def test_ids_match_firmware(self):
         header = (ROOT / 'src' / 'stats.h').read_text()
         self.assertIn(f'#define STATS_REPORT_ID 0x{stats.REPORT_STATS:02X}', header)
         self.assertIn(f'#define STATS_REPORT_VERSION {stats.REPORT_VERSION}', header)
+        self.assertIn(f'#define STATS_LOOP_REPORT_ID 0x{stats.REPORT_LOOP:02X}', header)
+        self.assertIn(f'#define STATS_LOOP_REPORT_VERSION {stats.LOOP_REPORT_VERSION}', header)
+        # The section names follow enum StatsSection.
+        enum = [line.split(',')[0].strip() for line in header.splitlines()
+                if line.strip().startswith('STATS_SEC_') and 'COUNT' not in line]
+        self.assertEqual([e.removeprefix('STATS_SEC_').lower() for e in enum], list(stats.SECTIONS))
 
 
 if __name__ == '__main__':

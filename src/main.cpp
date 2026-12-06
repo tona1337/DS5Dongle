@@ -222,8 +222,11 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     (void) reqlen;
 
 #if ENABLE_STATS
-    if (report_id == STATS_REPORT_ID && report_type == HID_REPORT_TYPE_FEATURE) {
+    if (report_type == HID_REPORT_TYPE_FEATURE && report_id == STATS_REPORT_ID) {
         return stats_read(buffer, reqlen);
+    }
+    if (report_type == HID_REPORT_TYPE_FEATURE && report_id == STATS_LOOP_REPORT_ID) {
+        return stats_read_loop(buffer, reqlen);
     }
 #endif
 
@@ -463,25 +466,48 @@ int main() {
     watchdog_enable(1000, true);
 #endif
 
+    // Each block is timed in the measurement build (StatsSectionTimer is empty
+    // otherwise).
     while (1) {
         stats_loop_tick();
 #if !ENABLE_SERIAL
         watchdog_update();
 #endif
-        cyw43_arch_poll();
-        tud_task();
-        wake_task();
-        button_shortcut_task();
-        touchpad_mouse_task();
-        audio_loop();
+        {
+            StatsSectionTimer timer(STATS_SEC_BT_POLL);
+            cyw43_arch_poll();
+        }
+        {
+            StatsSectionTimer timer(STATS_SEC_USB_TASK);
+            tud_task();
+        }
+        {
+            StatsSectionTimer timer(STATS_SEC_OTHER);
+            wake_task();
+            button_shortcut_task();
+            touchpad_mouse_task();
+        }
+        {
+            StatsSectionTimer timer(STATS_SEC_AUDIO);
+            audio_loop();
+        }
 #if ENABLE_DEBUG
         debug_log_core1_stack_usage();
 #endif
-        send_input_report(true);
+        {
+            StatsSectionTimer timer(STATS_SEC_INPUT);
+            send_input_report(true);
+        }
+        {
+            StatsSectionTimer timer(STATS_SEC_BUTTON);
+            button_check();
+        }
+        {
+            StatsSectionTimer timer(STATS_SEC_OTHER);
 #if ENABLE_BATT_LED
-        battery_led_tick();
+            battery_led_tick();
 #endif
-        button_check();
-        bt_inquiring_led();
+            bt_inquiring_led();
+        }
     }
 }

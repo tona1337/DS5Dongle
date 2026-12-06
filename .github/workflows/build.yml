@@ -6,8 +6,10 @@ on:
       - "**"
   workflow_dispatch:
 
+# Branch builds only read the repository; the release workflow is the only
+# one that needs write access (to attach assets to a release).
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   host-tests:

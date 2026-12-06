@@ -2,9 +2,9 @@ name: Build firmware (reusable)
 
 # Reusable build used by build.yml and release.yml.
 # Builds enabled firmware variants through a matrix. Standard/debug always run;
-# Pico W, Waveshare and no-batt-led compile checks are optional. When
-# `upload_tag` is set, the standard UF2 and other-board ZIP are attached to
-# that GitHub Release.
+# Pico W, Waveshare and no-batt-led compile checks are optional. This workflow
+# only reads the repository and uploads workflow artifacts; release.yml attaches
+# them to a GitHub Release in its own job, the only one with write access.
 
 on:
   workflow_call:
@@ -30,7 +30,7 @@ on:
         type: string
         default: ""
       upload_tag:
-        description: If set, uploads the built UF2s to this release tag
+        description: Release tag being built (release.yml); keeps asset names free of the commit suffix
         required: false
         type: string
         default: ""
@@ -150,7 +150,7 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -291,94 +291,3 @@ jobs:
           path: artifacts/${{ matrix.artifact }}${{ steps.firmware-meta.outputs.asset_suffix }}.uf2
           archive: false
           if-no-files-found: error
-
-  release:
-    name: Attach UF2s to release
-    needs: build
-    if: inputs.upload_tag != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout release source
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ inputs.repo == '' && github.repository || inputs.repo }}
-          ref: ${{ inputs.ref }}
-
-      - name: Download UF2 artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: ds5-bridge*
-          path: artifacts
-          merge-multiple: true
-          # UF2s are uploaded with archive:false, so download them as raw files.
-          skip-decompress: true
-
-      - name: Prepare release assets
-        env:
-          ASSET_SUFFIX: ${{ inputs.asset_suffix }}
-        run: |
-          set -euo pipefail
-
-          rm -rf release-assets other-boards
-          mkdir -p release-assets other-boards
-
-          standard="artifacts/ds5-bridge${ASSET_SUFFIX}.uf2"
-          if [ ! -f "$standard" ]; then
-            echo "Missing standard firmware: $standard" >&2
-            exit 1
-          fi
-          cp "$standard" "release-assets/ds5-bridge${ASSET_SUFFIX}.uf2"
-
-          config_tool="tools/config_tool.py"
-          if [ ! -f "$config_tool" ]; then
-            echo "Missing config tool: $config_tool" >&2
-            exit 1
-          fi
-          cp "$config_tool" release-assets/config_tool.py
-
-          shopt -s nullglob
-          for uf2 in artifacts/*.uf2; do
-            name="$(basename "$uf2")"
-            case "$name" in
-              "ds5-bridge${ASSET_SUFFIX}.uf2" | "ds5-bridge-debug${ASSET_SUFFIX}.uf2")
-                continue
-                ;;
-            esac
-            cp "$uf2" "other-boards/$name"
-          done
-
-          if compgen -G "other-boards/*.uf2" > /dev/null; then
-            (cd other-boards && zip -9 -q "../release-assets/other board.zip" ./*.uf2)
-          fi
-
-      - name: Remove stale UF2 release assets
-        env:
-          ASSET_SUFFIX: ${{ inputs.asset_suffix }}
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          UPLOAD_TAG: ${{ inputs.upload_tag }}
-        run: |
-          set -euo pipefail
-
-          for name in \
-            "ds5-bridge.uf2" \
-            "ds5-bridge-debug${ASSET_SUFFIX}.uf2" \
-            "ds5-bridge-picow${ASSET_SUFFIX}.uf2" \
-            "ds5-bridge-waveshare${ASSET_SUFFIX}.uf2"
-          do
-            gh release delete-asset "$UPLOAD_TAG" "$name" \
-              --repo "$GH_REPO" --yes 2>/dev/null || true
-          done
-
-      - name: Attach packaged assets to release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Pin to the workflow's own repo: when inputs.repo is set we checked
-          # out a different repo, so the local git remote must not decide this.
-          gh release upload "${{ inputs.upload_tag }}" \
-            release-assets/* \
-            --repo "${{ github.repository }}" --clobber

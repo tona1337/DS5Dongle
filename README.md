@@ -18,17 +18,62 @@ listed in [CHANGELOG.md](CHANGELOG.md).
 - 🔘 Pair, reboot, flash or forget controllers with the Pico's BOOTSEL button
 - 🔧 Runs at the stock 150 MHz clock, no overclock
 
-### What this fork changes
+## How close is it to a PS5?
 
-- **Lower latency by default.** Controller reports go to USB as soon as they arrive, and new installs use the
-  real-time polling mode, single packet audio and a smaller controller audio buffer. See
-  [Latency settings](#latency-settings).
-- **Searches for controllers only when you ask.** Click BOOTSEL to pair; the radio does not search on its own.
-- **An outdated config tool or web page no longer resets your settings.** The firmware ignores a settings update
-  written for a different config version.
-- **No log output on the UART pins in normal builds.** Each log message could stall the dongle for milliseconds.
-- **A measurement build** that shows delays, dropped packets, haptics levels and the Bluetooth link while you play.
-- Many fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is used.
+The goal of this fork is that the controller feels the same as on a PS5. Every change was measured in games
+(Cyberpunk 2077 and GTA V) with a [measurement build](#measurement-build) before and after.
+
+| | On this dongle | Compared with a PS5 |
+|---|---|---|
+| **Input** | The controller sends 690 reports a second over Bluetooth; each reaches the PC in 0.9 ms on average | No slower that we can find. Sony does not publish PS5 figures |
+| **Haptics** | Passed through as the game sends them, at full strength; game peaks reach full scale. Converting to the controller's 8-bit wireless format loses about 3% of the strength | Same wireless haptics format |
+| **Rumble** | The game's motor values and rumble mode, unchanged and at full strength | Same |
+| **Adaptive triggers** | The game's trigger effects, unchanged | Same |
+| **Speaker** | Each audio frame is sent as soon as it is ready, and the controller buffers less, about 35 ms sooner than upstream's defaults | Not measured on a PS5 |
+| **Pairing** | Pair once; after that PS connects the controller. The dongle never searches unless you click BOOTSEL | Same idea |
+
+What a dongle cannot match:
+
+- **Windows audio delay.** Windows takes about 30 ms to pass a game's haptics and speaker audio to any USB sound
+  device (20 ms in exclusive mode). That happens before the dongle, so no firmware can remove it.
+- **Radio interference.** About once every two seconds a controller report arrives 5–16 ms late, independent of
+  audio or rumble traffic. This is the radio link, not the dongle's processing.
+
+## What this fork improves
+
+**Lower latency**
+
+- Controller input goes to the PC the moment it arrives instead of waiting for the next pass of the main loop, and the
+  new real-time polling mode sends only new reports. Average delay to the PC dropped from 4.5 ms (250 Hz) or 1.3 ms
+  (1000 Hz) to 0.9 ms. See [Latency settings](#latency-settings).
+- Haptics and speaker audio reach the controller about 10.7 ms sooner (single packet mode), and the controller speaker
+  plays about 25 ms sooner (smaller controller buffer), with no dropped frames or crackle in testing.
+
+**Reliability**
+
+- **No more stalls from logging.** Normal builds used to write log messages to the UART pins, and each one could stall
+  Bluetooth and audio for milliseconds. Logging is now off in normal builds.
+- **Using only the touchpad no longer disconnects the controller.** The inactivity timeout now counts touchpad use and
+  every button as activity.
+- **No false alarms after a disconnect.** The dongle used to tell the PC that a disconnected controller had an empty
+  battery, a headset and a dock, which blinked the low-battery LED and could put the PC to sleep (dock sleep) as soon as
+  a docked controller reconnected.
+- **Settings stay put.** An outdated config tool or web page can no longer reset every setting, and a corrupted stored
+  config is detected and reset instead of being used.
+- **Safer input handling.** Short or malformed replies from the controller or the PC can no longer be read past their
+  end.
+- **The radio stays quiet.** The dongle no longer searches for controllers for 38 seconds after every power-up, and no
+  longer keeps the radio chip's bus busy with LED updates while waiting.
+- The pairing key is no longer written to the log, and a DualSense Edge using the generic "Wireless Controller" name
+  is recognized.
+
+**Plug and play**
+
+- The defaults are the low-latency settings, so a freshly flashed dongle needs no configuration.
+- A **measurement build** shows delays, dropped packets, haptics strength, rumble output and the Bluetooth link while
+  you play, for checking a setup or reporting a problem.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Getting started
 

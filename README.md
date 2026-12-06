@@ -1,402 +1,185 @@
-# Pico2W DualSense 5 Bridge
+# DS5Dongle
 
-[中文](./README.CN.md)
+Turn a Raspberry Pi Pico 2 W into a wireless adapter for the DualSense (and DualSense Edge) controller. The PC sees a
+wired DualSense: games get HD haptics, adaptive triggers, the controller speaker, the headset jack and the microphone,
+over Bluetooth.
 
-> Turn a Raspberry Pi Pico2W (or other compatible board) into a wireless adapter for the DualSense (DS5) controller.
+This is a fork of [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle). It focuses on low latency and reliability,
+with the goal of making the controller feel as close as possible to one connected to a PS5. Changes from upstream are
+listed in [CHANGELOG.md](CHANGELOG.md).
 
-***This repository only implements the core functionality of DS5Dongle — making a wireless controller appear as a wired
-connection. For additional features, please refer to [Community Fork](#Community-Fork)***
+## Features
 
-## About this fork
+- 🎮 Full DualSense and DualSense Edge support, seen by the PC as a wired controller
+- 🔊 HD haptics and adaptive triggers
+- 🎧 Controller speaker and 3.5 mm headset output
+- 🎤 Controller and headset microphone as a USB audio input
+- ⚡ Low latency: controller input reaches the PC in under 1 ms on average
+- 🔘 Pair, reboot, flash or forget controllers with the Pico's BOOTSEL button
+- 🔧 Runs at the stock 150 MHz clock, no overclock
 
-This is a fork of [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle). It focuses on reliability and latency, with
-the goal of making the controller feel as close as possible to one connected to a PS5. The rest of this README is
-upstream's documentation and applies here unless this section says otherwise. Changes are listed in
-[CHANGELOG.md](CHANGELOG.md).
+### What this fork changes
 
-Differences from upstream so far:
-
-- **No log output on the UART pins in normal builds.** Each log message could stall the dongle for milliseconds.
-  To read logs with a UART adapter, build with `-DENABLE_UART_STDIO=ON` (the debug build keeps its USB serial log).
+- **Lower latency by default.** Controller reports go to USB as soon as they arrive, and new installs use the
+  real-time polling mode, single packet audio and a smaller controller audio buffer. See
+  [Latency settings](#latency-settings).
+- **Searches for controllers only when you ask.** Click BOOTSEL to pair; the radio does not search on its own.
 - **An outdated config tool or web page no longer resets your settings.** The firmware ignores a settings update
-  written for a different config version. The [web config](#configuration) works as long as it uses the same
-  config version as the firmware; `tools/config_tool.py` from this repository always does.
-- **Lower input delay.** Controller reports go to USB as soon as they arrive, and new installs default to the
-  real-time polling mode. See [Latency settings](#latency-settings).
-- **Searches for controllers only when you ask.** Click BOOTSEL to pair; the radio does not search on its own. See
-  [Pairing the Controller](#pairing-the-controller).
-- Several fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is
-  used. See the changelog for the full list.
+  written for a different config version.
+- **No log output on the UART pins in normal builds.** Each log message could stall the dongle for milliseconds.
+- **A measurement build** that shows delays, dropped packets, haptics levels and the Bluetooth link while you play.
+- Many fixes, for example to the LED after a disconnect and to the inactivity timeout when only the touchpad is used.
+
+## Getting started
+
+### 1. Get the firmware
+
+- **Download** the newest `ds5-bridge-<version>.uf2` from [Releases](../../releases). Builds for other boards are in
+  `other board.zip`, and `config_tool.py` is attached as well.
+- Or **build it yourself**, see [Building](#building).
+
+### 2. Flash it
+
+1. Hold the **BOOTSEL** button on the Pico 2 W while plugging it into your computer.
+2. It appears as a USB drive. Drag the `.uf2` file onto it.
+3. The Pico restarts with the new firmware. Your paired controllers and settings are kept.
+
+To update later without unplugging, triple-click BOOTSEL (see [BOOTSEL button](#bootsel-button)).
+
+### 3. Pair the controller
+
+1. Click **BOOTSEL** once. The Pico's LED blinks while it searches, for about 38 seconds.
+2. Put the DualSense into pairing mode: hold **PS + Create** until the light bar flashes.
+3. Once connected, the LED stays on and the controller appears on your PC.
+
+From then on, press **PS** to connect. The controller reconnects by itself, even after the dongle was unplugged or the
+PC restarted. The dongle only appears on the PC while a controller is connected.
+
+## BOOTSEL button
+
+While the firmware runs, the BOOTSEL button controls the dongle:
+
+| Press | Action |
+|---|---|
+| Click | **Search for a controller** for about 38 seconds (LED blinks). A connected controller is disconnected first and stays paired. During the search, pair a new DualSense (PS + Create) or press PS on another paired one to switch to it. |
+| Double click | **Reboot** the dongle. Drops the connection; does not search. |
+| Triple click | **Reboot into BOOTSEL** to flash new firmware, without unplugging. |
+| Hold (~1.5 s) | **Forget all controllers.** Pairings are deleted and blocked from reconnecting by themselves, even after a power cycle. The LED flashes six times. To use one again, click to search and put it in pairing mode. |
+
+Clicks register after a short pause, to allow for a second or third click.
+
+## Settings
+
+The defaults are chosen to work without changes. To change settings, use the config tool from this repository (needs
+Python and `pip install hidapi`; the controller must be connected):
+
+```sh
+python tools/config_tool.py get                          # show all settings
+python tools/config_tool.py fields                       # list settings and their ranges
+python tools/config_tool.py set packet_mode=0            # change and save
+python tools/config_tool.py set packet_mode=0 --no-save  # change until the dongle restarts
+```
+
+The upstream [web config](https://ds5.awalol.eu.org) works too, as long as it uses the same config version as the
+firmware. The config tool from this repository always does.
 
 ### Latency settings
 
-**Polling rate** (`polling_rate_mode`). The PC asks the dongle for input every 4, 2 or 1 ms (250, 500, 1000 Hz), or
-in real-time mode every 1 ms but only receives new controller reports, never repeats. Measured in a game, the delay
-from a controller report reaching the dongle to the PC reading it averaged:
+**Polling rate** (`polling_rate_mode`). The PC asks the dongle for input every 4, 2 or 1 ms (250, 500, 1000 Hz), or in
+real-time mode every 1 ms but only receives new controller reports, never repeats. Measured in a game, the delay from
+a controller report reaching the dongle to the PC reading it averaged:
 
 | Mode | Average delay |
 |---|---|
 | 0: 250 Hz | 4.5 ms |
 | 2: 1000 Hz | 1.3 ms |
-| 3: real-time (default for new installs) | 0.9 ms |
+| 3: real-time (default) | 0.9 ms |
 
 The fixed rates repeat the last report whenever nothing new has arrived, as a wired controller does; a new report can
 then wait behind a repeat. Use them only if a game misbehaves in real-time mode. Reconnect the dongle after changing
-this setting. An existing configuration keeps its value.
+this setting.
 
-**Packet mode** (`packet_mode`). Haptics and controller speaker audio travel in 10.7 ms frames. Single packet mode
-(default for new installs) sends each frame as soon as it is ready; double packet mode sends two frames per Bluetooth
-packet, which delays haptics and speaker audio by about 10.7 ms but sends half as many packets. Switch to double packet
-mode if haptics stutter or the speaker crackles at a distance or with Wi-Fi interference. An existing configuration
-keeps its value.
+**Packet mode** (`packet_mode`). Haptics and speaker audio travel in 10.7 ms frames. Single packet mode (default) sends
+each frame as soon as it is ready; double packet mode sends two frames per Bluetooth packet, which delays haptics and
+speaker audio by about 10.7 ms but sends half as many packets. Switch to double packet mode if haptics stutter or the
+speaker crackles at a distance or with Wi-Fi interference.
 
-**Audio buffer** (`audio_buffer_length`, 16–128). How much audio the controller buffers before playing it. Measured
-with `tools/speaker_loopback.py`, the speaker plays about 25 ms sooner at 32 (default for new installs) than at 48 or
-64, which perform the same. 16 is about 10 ms faster still but crackles in games. Raise it if the speaker crackles
-or haptics stutter. An existing configuration keeps its value.
+**Audio buffer** (`audio_buffer_length`, 16–128). How much audio the controller buffers before playing it. The speaker
+plays about 25 ms sooner at 32 (default) than at 48 or 64, which perform the same. 16 is about 10 ms faster still but
+crackles in games. Raise it if the speaker crackles or haptics stutter.
 
-## Overview
+New defaults apply to new installs and after a settings reset; an existing configuration keeps its values.
 
-This project enables the Raspberry Pi Pico2W (or other compatible board, e.g. the Waveshare RP2350B-Plus-W) to function as a Bluetooth bridge for the DualSense controller, allowing wireless connectivity with enhanced haptics support.
-
-## Features
-
-- 🎮 Full DualSense connectivity via Pico2W (or other compatible board)
-- 🔊 Supports HD haptics (advanced vibration feedback)
-- 🎧 Headset audio output — controller speaker and 3.5 mm jack
-- 🎤 Headset microphone input — the controller mic is exposed as a USB audio input device
-- 📡 Wireless Bluetooth bridging
-- 🔘 BOOTSEL-button controller management — pair, reboot, enter BOOTSEL for flashing, or forget all pairings without unplugging
-- ⚡ Runs at the stock 150 MHz clock — no overclock required
-
-## Getting Started
-
-### Get the firmware
-
-You have two options:
-
-- **Download a pre-built `.uf2`** — grab the newest
-  [Releases](../../releases) build (`ds5-bridge-<version>.uf2`; other board
-  builds are bundled in `other board.zip`; `config_tool.py` is attached there
-  too). No tools needed.
-- **Build it yourself** — see [Build Instructions](#build-instructions)
-  below (Windows users get a one-command script).
-
-### Flashing Firmware
-
-1. Hold the BOOTSEL button on the Pico2W
-2. Connect the Pico2W to your computer via USB
-3. The device will mount as a USB storage device
-4. Drag and drop the .uf2 firmware file onto the device
-
-> Local development builds (default `VERSION=dev`) also support a **reboot-to-BOOTSEL** host command:
-> the **Reboot to Bootloader** button in the [web config](#configuration) reboots the dongle into
-> BOOTSEL mode without holding the physical button. GitHub Actions builds (SHA-versioned CI and
-> release tags) leave this command out; use the triple-click gesture below on those builds.
-
-### Pairing the Controller
-
-1. Plug in the Pico and click its **BOOTSEL** button once. The onboard LED blinks while the dongle searches, for about
-   38 seconds.
-2. Put the DualSense into pairing mode: hold **PS + Create/Share** until the light bar flashes.
-3. Once connected, the LED stays on and the controller appears on the host system.
-
-The dongle only searches after a click; the rest of the time its radio only waits for paired controllers. A paired
-controller reconnects by itself when you press PS, even after the dongle is unplugged or the PC restarts.
-
-### BOOTSEL button: switch, reboot, or clear controllers
-
-While the firmware is running, the Pico's **BOOTSEL button** doubles as a
-controller and reset control — no unplugging or re-flashing needed:
-
-- **Short press (click):** **Search for a controller** for about 38 seconds (the
-  LED blinks). A connected controller is disconnected first; its pairing is kept,
-  so it can reconnect later. During the search, either put a new DualSense into
-  pairing mode (hold **PS + Create/Share** until the light bar flashes), or press
-  PS on a different already-paired controller to switch to it.
-- **Double click:** **Reboot the Pico** — a normal firmware restart: drops the
-  current connection and recovers from a transient glitch. It does not start a
-  search. (Clicks register after a brief pause, to allow for a second/third click.)
-- **Triple click:** **Reboot into BOOTSEL** — the dongle re-enumerates as a USB
-  mass-storage drive so you can drag on a new `.uf2`, without holding BOOTSEL while
-  plugging in.
-- **Long press (~1.5 s):** Disconnect and **forget every paired controller** — all
-  stored pairings are deleted and blacklisted so they won't silently auto-reconnect,
-  even across a power cycle. The onboard LED flashes six times to confirm. To use a
-  forgotten controller again, click to search and put it back into
-  **PS + Create/Share** pairing mode.
-
-> Triple click is a software path into the bootloader; you can also still enter it
-> the hardware way by holding BOOTSEL **while plugging in** the Pico (see
-> [Flashing Firmware](#flashing-firmware) above). All of these act on
-> click / double / triple / long-press **while the firmware is already running**.
-
-## Configuration
-
-You can modify the Pico settings via the web config.
-
-- For release: https://ds5.awalol.eu.org
-- For development: https://ds5-dev.awalol.eu.org
+### Volume lock
 
 The **Ignore volume changes** setting (`lock_volume`) has three modes:
 
 - `0`: Off.
-- `1`: Game/software — ignore volume and mute changes in HID output reports.
-  System USB Audio controls remain available.
-- `2`: UAC (system volume) — ignore volume and mute changes through USB Audio,
-  including Windows device volume. Game/software HID controls remain available.
+- `1`: Game/software. Ignores volume and mute changes in HID output reports; system USB Audio controls still work.
+- `2`: System volume. Ignores volume and mute changes through USB Audio, including the Windows device volume;
+  game/software controls still work.
 
-Both ignore modes cover the speaker, headphones and microphone. Set the desired
-device volume and mute state before ignoring UAC changes. USB Audio reads return
-the last accepted USB Audio values. The Windows slider may still move because
-the host can cache its requested value. Ignoring UAC changes cannot prevent a game or the
-Windows per-application mixer from attenuating audio samples before they reach
+Both ignore modes cover the speaker, headphones and microphone. Set the volume and mute state you want before
+ignoring system volume changes. The Windows slider may still move, because Windows can cache its own value. Ignoring
+system volume changes cannot stop a game or the Windows per-application mixer from lowering audio before it reaches
 the dongle.
 
-## Community Fork
+## Optional features
 
-### Audio Auto Haptics fork [loteran/DS5Dongle](https://github.com/loteran/DS5Dongle)
+### Custom button chords
 
-> Adds real-time haptic feedback generated from game audio.
-> The Pico listens to the sound stream and converts bass and impact sounds into DualSense rumble — no game-side haptic
-> support needed.
-
-### DS5_Bridge [SundayMoments/DS5_Bridge](https://github.com/SundayMoments/DS5_Bridge)
-
-> More customization features, such as adjusting audio, haptics, trigger strength, lighting, button remapping, and
-> shortcuts.
-
-### OLED Edition [MarcelineVPQ/DS5Dongle-OLED-Edition](https://github.com/MarcelineVPQ/DS5Dongle-OLED-Edition)
-
-> OLED Edition is a fork of awalol/DS5Dongle (upstream) that adds an optional Pico-OLED-1.3 128×64 display add-on with
-> 11 screens (status, 4-slot multi-controller pairing, lightbar color picker with favorites and effect presets, trigger
-> test, gyro tilt, touchpad, diagnostics, CPU/clock, BT signal strength, audio VU meters, and a persistent settings menu),
-> plus a DS5 button-combo soft-reboot.
-
-### [artzox/DS5Dongle](https://github.com/artzox/DS5Dongle)
-
-> Building on Awalol's and Loteran's work to expand simulated haptics and add new features like 
-> native haptics anti-aliasing, audio-leak, trigger vibrations, trigger resistance, gyro-aiming, automated profile loading.
-> [Detail Introduction](https://github.com/awalol/DS5Dongle/issues/221)
-
-### DS4Dongle [snipem/DS4Dongle](https://github.com/snipem/DS4Dongle)
-
-> Firmware for the Raspberry Pi Pico 2 W that works for DualShock 4. Inspired by DS5Dongle with headset and microphone support and configuration abilities.
-
-### [zurce/DS5Dongle-OLED](https://github.com/zurce/DS5Dongle-OLED)
-
-## Notes
-
-The Pico device will only be visible to the system after the controller is connected
-
-Some behaviors depend on reconnection cycles to take effect
-
-### Microphone
-
-The controller microphone is exposed as a USB audio input — "Headset Microphone"
-on Windows. After selecting it as your recording device, raise its input/capture
-level in your OS: Windows in particular often defaults it to 0 (or very low),
-which makes the mic seem dead even though it is working.
-
-### Low-battery LED indicator
-
-When the connected DualSense reports its battery at or below 10% (and it is not charging), the Pico onboard LED switches
-from solid-on to a 1 Hz blink so you can see the warning at a glance. The LED returns to solid-on as soon as the
-controller is plugged in or its reported level rises again. The blink also fires when `disable_pico_led` is set — the
-warning is treated as critical and overrides the LED-off preference; the LED returns to its disabled (off) state once
-the battery recovers or the controller starts charging.
-
-To opt out at build time, configure with `-DENABLE_BATT_LED=OFF`. Default is ON.
-
-### Pico W Version
-
-Pico W only has haptics support, no speaker. You can enable Pico W firmware compilation with `-DPICO_W_BUILD=ON`, or
-download precompiled firmware from GitHub Actions.
-
-### Waveshare RP2350B-Plus-W
-
-The [Waveshare RP2350B-Plus-W](https://www.waveshare.com/wiki/RP2350B-Plus-W) is an RP2350B-based board with the RM2 wireless module (same CYW43 silicon as the Pico 2 W), 16 MB QSPI flash, and a USB-C connector. Build with:
-
-```
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DPICO_SDK_PATH=<sdk> -DWAVESHARE_RP2350B_PLUS_W_BUILD=ON
-cmake --build build --target ds5-bridge
-```
-
-Or download precompiled firmware from GitHub Actions.
-
-### USB Wake Feature
-
-Wake-on-PS is now built into the standard firmware — there is no separate `feat/usb-wake` branch or `ds5-bridge-wake.uf2`
-build. It is **disabled by default**; turn it on with the **Wake PC from sleep on PS button** toggle in the
-[web config](#configuration). When enabled, the dongle presents a HID keyboard interface and advertises USB remote
-wakeup so a controller button can wake the PC; when disabled, that interface is not enumerated. See
-[Wake-on-PS](#wake-on-ps-optional) for setup.
-
-It is recommended to read #60 and #61 before using this feature.
-
-## Known Issues
-
-- ⚠️ Audio may experience slight stuttering
-
-## Performance
-
-The audio path — libopus encode/decode, the resampler, and the Bluetooth/USB
-packet handling on the hot path — executes from **RAM** instead of flash. This
-removes flash-fetch (XIP cache miss) stalls from the time-critical audio loop,
-which previously forced the RP2350 to be overclocked just to keep up with audio
-encoding.
-
-As a result, the firmware runs the **full audio path (haptics, speaker, 3.5 mm
-output, and microphone) at the stock 150 MHz clock — no overclock and no
-core-voltage bump.**
-
-> Earlier releases required 320 MHz @ 1.2 V; overclocking is no longer needed.
-> If you build for a different board and it fails to boot, reduce the CPU
-> frequency (and/or raise the voltage) in `CMakeLists.txt`.
-
-## Build Instructions
-
-### Windows 11 (one command, no WSL)
-
-You don't even need to clone this repo. Download just
-[`tools/build-windows.ps1`](tools/build-windows.ps1) to any folder and run
-it in **PowerShell**:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
-```
-
-(If you already have a checkout, run `tools\build-windows.ps1` from the
-repo root instead — it detects and uses your local checkout.)
-
-The script installs every prerequisite (CMake, Ninja, Python, Git and the
-ARM GNU toolchain — via `winget`, falling back to portable downloads if
-`winget` is unavailable), clones the project (if not run from a checkout)
-plus the pinned Pico SDK + TinyUSB into `%USERPROFILE%\.ds5-build`, builds
-the firmware, and drops `ds5-bridge.uf2` next to the script and on your
-Desktop. It is safe to re-run; already-installed tools are skipped.
-
-Build a fork or a specific ref with `-Repo <url>` / `-Ref <branch|tag>`.
-
-Build a variant with `-Variant debug`.
-
-### Other platforms
-
-To build from source manually:
-
-1. Install the Pico SDK 2.3.1 and pin its TinyUSB submodule to `98741b55` — the
-   SDK's own submodule still points at TinyUSB 0.18.0, which is too old:
-
-   ```sh
-   git -C <sdk>/lib/tinyusb fetch --depth 1 origin 98741b55959564746998d0453c32d87064629d7c
-   git -C <sdk>/lib/tinyusb checkout --detach 98741b55959564746998d0453c32d87064629d7c
-   ```
-
-2. Initialise this repo's submodules: `git submodule update --init --recursive`
-3. Configure and build with the standard Pico SDK toolchain:
-   `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO_SDK_PATH=<sdk>`
-   then `cmake --build build --target ds5-bridge`
-
-Useful options for step 3:
-
-- `-DENABLE_UART_STDIO=ON` sends log output to the default UART pins (off by default, see
-  [About this fork](#about-this-fork)).
-- `-DDS5_WARNINGS_AS_ERRORS=ON` fails the build on any compiler warning in `src/`. CI builds with it on.
-- `-DENABLE_STATS=ON` builds the measurement firmware, see below.
-
-### Measurement build
-
-The measurement firmware records input and output delays, Bluetooth queue levels, dropped haptics frames, the
-audio rate, main loop stalls, how strong the haptics are (and what converting them to 8 bits loses), and what rumble
-and trigger output the game sends. It behaves like the normal firmware otherwise. Pull request builds upload it as the
-`ds5-bridge-stats` artifact; it is not part of releases.
-
-Flash it, connect the controller, then run (needs `pip install hidapi`):
-
-```sh
-python tools/stats.py                # one line per second; Ctrl+C prints a summary
-python tools/stats.py --csv run.csv  # also save every second to a CSV file
-```
-
-The column meanings are listed at the top of `tools/stats.py`.
-
-Two audio tests need `pip install hidapi sounddevice numpy` and Windows:
-
-- `python tools/audio_latency.py` plays clicks into the haptics channels and reports how long Windows takes to deliver
-  them to the dongle. Needs the measurement firmware.
-- `python tools/speaker_loopback.py` compares `audio_buffer_length` values by playing tone bursts through the
-  controller speaker and timing them on the controller microphone. Works with any firmware and does not change the
-  saved settings.
-
-On macOS, `tools/build-macos.sh` can prepare a repo-local Pico SDK checkout, prompt to install missing Homebrew build
-tools, initialize submodules, pin TinyUSB, and build the firmware:
-
-```sh
-tools/build-macos.sh
-```
-
-Use `tools/build-macos.sh --clean` to rebuild from scratch, or
-`--sdk-dir <path>` to use an existing SDK checkout. When using `--sdk-dir`, the script asks before checking that SDK out
-to the required Pico SDK and TinyUSB versions. If Homebrew's `arm-none-eabi-gcc` formula is installed without standard C
-headers, the script asks to install the complete `gcc-arm-embedded` cask and points CMake at that toolchain.
-
-## Custom button chords
-
-The Button settings support up to 9 custom shortcut mappings. Each mapping assigns a
-trigger to a keyboard shortcut, media key, or firmware action.
+Up to 9 slots map a trigger to a keyboard shortcut, a media key or a firmware action.
 
 Triggers:
 
-- `Button` — single tap
-- `Button*2` — double tap; two presses within 250 ms
-- `Button1+Button2` — fires when both buttons become held, and can fire again after either is released
-- `Button1+Button2*2` — requires the chord to be formed twice
+- `Button`: single tap
+- `Button*2`: double tap, two presses within 250 ms
+- `Button1+Button2`: fires when both buttons become held, and can fire again after either is released
+- `Button1+Button2*2`: the chord formed twice
 
-Analog stick directions work as buttons in any trigger: `LeftStickUp`, `LeftStickDown`,
-`LeftStickLeft`, `LeftStickRight`, and the same for `RightStick…` (short forms `LSUp`, `RSLeft`, …).
-A direction counts as pressed past ~63% deflection and released below ~44%, so a stick
-resting near the edge does not retrigger.
+Analog stick directions work as buttons in any trigger: `LeftStickUp`, `LeftStickDown`, `LeftStickLeft`,
+`LeftStickRight`, and the same for `RightStick…` (short forms `LSUp`, `RSLeft`, …). A direction counts as pressed past
+about 63% deflection and released below about 44%, so a stick resting near the edge does not retrigger.
 
-If a button has both single- and double-tap actions, the single-tap action is delayed
-until the 250 ms window closes. Otherwise, a single tap fires immediately.
-
-Use the bundled configuration tool to view or edit the slots:
+If a button has both single- and double-tap actions, the single-tap action waits until the 250 ms window closes.
+Otherwise a single tap fires immediately.
 
 ```sh
-python tools/config_tool.py shortcut
+python tools/config_tool.py shortcut                                  # show the slots
 python tools/config_tool.py shortcut 1=PS+Create:Win+PrintScreen
 python tools/config_tool.py shortcut 2=PS+UP:VolumeUp
 python tools/config_tool.py shortcut 3=PS+DOWN:VolumeDown
-python tools/config_tool.py shortcut 5=PS+LeftStickUp:VolumeUp
 python tools/config_tool.py shortcut 4=PS:Win+G
+python tools/config_tool.py shortcut 5=PS+LeftStickUp:VolumeUp
 python tools/config_tool.py shortcut 6=PS*2:Win+Tab
 python tools/config_tool.py shortcut 1=off
 ```
 
-Multiple slot assignments can be passed in one command. Changes are saved to the Button
-sector by default; use `--no-save` for a RAM-only update.
+Several slots can be set in one command. Changes are saved by default; use `--no-save` for a change that lasts until
+the dongle restarts.
 
 Actions:
 
-- **Keyboard** — modifiers plus one key, such as `Win+Shift+S`, `Win+PrintScreen`, `Win+G`, or `F13`. Raw HID usage IDs such as `0x16` are also accepted.
-- **Media** — `VolumeUp`, `VolumeDown`, `Mute`, `PlayPause`, `Next`, `Prev`, `Stop`, `BrightnessUp`, or `BrightnessDown`. These use the Consumer Control HID interface and take no modifiers.
-- **Firmware** — `bt_disconnect` disconnects the currently connected controller.
+- **Keyboard**: modifiers plus one key, such as `Win+Shift+S`, `Win+PrintScreen`, `Win+G` or `F13`. Raw HID usage IDs
+  such as `0x16` are also accepted.
+- **Media**: `VolumeUp`, `VolumeDown`, `Mute`, `PlayPause`, `Next`, `Prev`, `Stop`, `BrightnessUp` or `BrightnessDown`.
+  These take no modifiers.
+- **Firmware**: `bt_disconnect` disconnects the controller.
 
-Set `enable_keyboard=1` and reconnect USB to enable keyboard and media actions. Firmware
-actions do not require the USB HID interfaces.
+Set `enable_keyboard=1` and reconnect USB to enable keyboard and media actions. Firmware actions work without it.
 
 Limitations:
 
-- Trigger buttons are **not swallowed**. They still reach the game, so a chord using **PS** may also open the Steam overlay or Game Bar. Prefer buttons without a global binding.
-- Stick movement is **not swallowed** either: the game still sees the stick while a stick chord is used.
+- Trigger buttons still reach the game, so a chord using **PS** may also open the Steam overlay or Game Bar. Prefer
+  buttons without a global binding.
+- Stick movement still reaches the game while a stick chord is used.
 - Opposite directions of the same stick (for example `LeftStickUp+LeftStickDown`) cannot form a chord.
-- Two DPad directions cannot form a chord because the controller reports only one DPad direction at a time; the tool rejects such pairs.
-- Due to a Windows limitation, volume actions adjust the DualSense audio endpoint only; they cannot adjust the currently selected default audio device.
+- Two D-pad directions cannot form a chord, because the controller reports only one at a time; the tool rejects them.
+- Volume actions adjust the DualSense audio device only, not the current default audio device (a Windows limitation).
 
-## Touchpad as mouse (optional)
+### Touchpad as mouse
 
-The DualSense touchpad can drive the host's cursor, for navigating the desktop without a mouse.
+The touchpad can drive the cursor, for using the desktop without a mouse.
 
 | Gesture | Result |
 |---|---|
@@ -406,11 +189,10 @@ The DualSense touchpad can drive the host's cursor, for navigating the desktop w
 | Quick tap | Left click; a two-finger tap is a right click (can be turned off) |
 | **PS + touchpad click** | Turns the mouse off or back on (it starts on) |
 
-Enable it and reconnect USB so the mouse is enumerated:
+Enable it and reconnect USB:
 
 ```sh
 python tools/config_tool.py set touchpad_mouse=1   # 1: mouse + gamepad, 2: mouse only
-python tools/config_tool.py set touchpad_mouse_speed=10   # 1-20, default 10
 ```
 
 | Setting | Values |
@@ -422,36 +204,34 @@ python tools/config_tool.py set touchpad_mouse_speed=10   # 1-20, default 10
 | `touchpad_mouse_tap_disable` | `0` tap to click (default), `1` click only |
 | `touchpad_mouse_accel` | `0`-`10` pointer acceleration: fast swipes move further. `0` off, `3` default |
 
-- `touchpad_mouse=1` keeps sending the touchpad to games as well, so Steam Input or a game may also react to it.
-- `touchpad_mouse=2` hides the touchpad (touches and click) from the gamepad while the mouse is on. Turn the
-  mouse off with PS + touchpad click to give the touchpad back to games.
-- The PS + touchpad click chord itself never reaches the game as a touchpad click, but the PS press does, so it may
-  open the Steam overlay or Game Bar.
+- `touchpad_mouse=1` also sends the touchpad to games, so Steam Input or a game may react to it too.
+- `touchpad_mouse=2` hides the touchpad from games while the mouse is on. Turn the mouse off with PS + touchpad click
+  to give it back.
+- The PS + touchpad click chord never reaches the game as a touchpad click, but the PS press does, so it may open the
+  Steam overlay or Game Bar.
 
-The mouse is a collection on the existing Consumer Control HID interface; enabling it exposes that interface (and the
-keyboard one) like `enable_keyboard`. With `touchpad_mouse=0` (the default) the USB descriptors are unchanged.
+The mouse adds a collection to the Consumer Control HID interface; enabling it exposes that interface and the
+keyboard one, like `enable_keyboard`. With `touchpad_mouse=0` the USB descriptors are unchanged.
 
-## Wake-on-PS (optional)
+### Wake PC on PS button
 
-Enabling the **Wake PC from sleep on PS button** toggle in the [web config](#configuration) makes the dongle present two
-extra HID interfaces (a boot keyboard and a consumer control) and advertise USB remote wakeup. A controller button press
-while the host is suspended then injects an **F15** keypress, waking the PC from **S3 sleep**. F15 was chosen because it
-has no default Windows or app binding — a stray fire never inserts characters or triggers shortcuts. The toggle is off by
-default, and those interfaces are only enumerated while wake or the explicit `enable_keyboard` setting is enabled.
+With `enable_wake=1` (or the **Wake PC from sleep on PS button** toggle in the web config), a controller button press
+while the PC sleeps sends an **F15** key press that wakes it. F15 has no default binding in Windows or apps, so a stray
+press never types anything. The dongle then presents two extra HID interfaces (a keyboard and a consumer control) and
+advertises USB remote wakeup; with the setting off (default) they are not there.
 
-Scope: **S3 only.** Modern Standby (S0ix) is not supported. To check your machine, run `powercfg /a` — you need
-"Standby (S3)" listed under available sleep states.
+Only **S3 sleep** is supported, not Modern Standby (S0ix). Run `powercfg /a` and check that "Standby (S3)" is listed.
 
-After enabling the toggle (then **Reconnect USB** so the interface re-enumerates):
+After enabling it and reconnecting USB:
 
 1. Open Device Manager → the new **HID Keyboard Device** (and its parent **USB Composite Device**) → Properties → Power
-   Management → tick **"Allow this device to wake the computer."**
-2. Verify with `powercfg /devicequery wake_armed`.
-3. Sleep the PC; press any button on the controller; the PC should wake within ~1 s.
-4. After a wake, `powercfg /lastwake` should attribute the wake to the HID Keyboard Device.
+   Management → tick **Allow this device to wake the computer**.
+2. Check with `powercfg /devicequery wake_armed`.
+3. Sleep the PC and press any controller button; it should wake within about a second.
+4. `powercfg /lastwake` should name the HID Keyboard Device.
 
 > Wake also needs `SelectiveSuspendEnabled = 1` (a `REG_DWORD`) on the controller's audio interface (`MI_00`). Windows
-> only writes it at first install, so a runtime toggle may need it set manually. It lives under each per-instance
+> only writes it at first install, so after enabling wake it may need to be set by hand, under each instance's
 > `Device Parameters` key:
 >
 > ```
@@ -459,32 +239,149 @@ After enabling the toggle (then **Reconnect USB** so the interface re-enumerates
 >     SelectiveSuspendEnabled    (REG_DWORD) = 1
 > ```
 >
-> `PID_0CE6` is the DualSense (`PID_0DF2` for the Edge), and `<instance>` is device/port-specific (e.g.
-> `6&212078ea&1&0000`), so there can be more than one node — set it on every one. An elevated PowerShell one-liner that
-> covers all present instances:
+> `PID_0CE6` is the DualSense (`PID_0DF2` for the Edge), and there can be more than one instance. This elevated
+> PowerShell command sets it on all of them:
 >
 > ```powershell
 > Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_054C&PID_0CE6&MI_00' | ForEach-Object {
 >   New-ItemProperty "$($_.PSPath)\Device Parameters" SelectiveSuspendEnabled -Value 1 -PropertyType DWord -Force }
 > ```
 >
-> Then Reconnect USB or reboot. (Re-installing the device — clearing its Windows device cache and replugging — also
-> makes Windows write the value itself.)
+> Then reconnect USB or reboot. Upstream issues [#60](https://github.com/awalol/DS5Dongle/issues/60) and
+> [#61](https://github.com/awalol/DS5Dongle/issues/61) have more background.
 
-## Roadmap
+## Notes
 
-- Please check out [DS5Dongle plan](https://github.com/users/awalol/projects/5)
+### Microphone
 
-## Community
+The controller microphone appears as a USB audio input, "Headset Microphone" on Windows. After selecting it, raise its
+input level in Windows: it often defaults to 0 or very low, which makes the mic seem dead.
 
-- Join the Discord server: [Discord Server](https://discord.gg/hM4ntchGCa)
-- If you have a bug, please open an issue instead.
+### Low-battery LED
 
-## References
+When the controller's battery is at or below 10% and not charging, the Pico's LED blinks once a second instead of
+staying on. It returns to solid as soon as the controller charges or the level rises. The warning also shows when
+`disable_pico_led` is set. Build with `-DENABLE_BATT_LED=OFF` to turn it off.
 
-- [rafaelvaloto/Pico_W-Dualsense](https://github.com/rafaelvaloto/Pico_W-Dualsense) — Project inspiration
-- [egormanga/SAxense](https://apps.sdore.me/SAxense) — Bluetooth Haptics POC
-- [https://controllers.fandom.com/wiki/Sony_DualSense](https://controllers.fandom.com/wiki/Sony_DualSense) - DualSense
-  data report structure documentation
-- [Paliverse/DualSenseX](https://github.com/Paliverse/DualSenseX) — Speaker report packet
-- [Nielk1’s research report and packet samples](https://github.com/egormanga/SAxense/issues/1)
+### Other boards
+
+- **Pico W** (RP2040): haptics only, no speaker. Build with `-DPICO_W_BUILD=ON`, or use the build in
+  `other board.zip`.
+- **[Waveshare RP2350B-Plus-W](https://www.waveshare.com/wiki/RP2350B-Plus-W)**: an RP2350B board with the same wireless
+  chip as the Pico 2 W, 16 MB flash and USB-C. Build with `-DWAVESHARE_RP2350B_PLUS_W_BUILD=ON`, or use the build in
+  `other board.zip`.
+
+## Troubleshooting
+
+- **Haptics stutter or the speaker crackles:** set `packet_mode=0`, or raise `audio_buffer_length` (for example to 48).
+  Moving the dongle closer, for example with a USB extension cable, also helps.
+- **The dongle does not appear on the PC:** it only appears while a controller is connected. Press PS, or pair it
+  first.
+- **The controller does not reconnect:** it may have been forgotten (BOOTSEL hold) or paired to another device. Click
+  BOOTSEL and pair it again.
+- **The microphone seems silent:** raise its input level in Windows sound settings.
+
+## Building
+
+### Windows 11 (one command, no WSL)
+
+Download [`tools/build-windows.ps1`](tools/build-windows.ps1) to any folder and run it in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
+```
+
+From a checkout, run `tools\build-windows.ps1` from the repository root instead; it uses your checkout.
+
+The script installs every prerequisite (CMake, Ninja, Python, Git and the Arm GNU toolchain, through `winget` or
+portable downloads), clones the project if needed plus the pinned Pico SDK and TinyUSB into `%USERPROFILE%\.ds5-build`,
+builds the firmware and puts `ds5-bridge.uf2` next to the script and on your Desktop. It is safe to re-run.
+
+Options: `-Repo <url>` and `-Ref <branch|tag>` build another fork or version; `-Variant debug` builds the debug variant.
+
+### macOS
+
+```sh
+tools/build-macos.sh
+```
+
+The script prepares a Pico SDK checkout inside the repository, offers to install missing Homebrew tools, initializes
+submodules, pins TinyUSB and builds the firmware. Use `--clean` to rebuild from scratch, or `--sdk-dir <path>` to use an
+existing SDK (it asks before checking that SDK out to the required versions).
+
+### Other platforms
+
+1. Install Pico SDK 2.3.1 and pin its TinyUSB submodule to `98741b55`; the SDK's own submodule still points at
+   TinyUSB 0.18.0, which is too old:
+
+   ```sh
+   git -C <sdk>/lib/tinyusb fetch --depth 1 origin 98741b55959564746998d0453c32d87064629d7c
+   git -C <sdk>/lib/tinyusb checkout --detach 98741b55959564746998d0453c32d87064629d7c
+   ```
+
+2. Initialize this repository's submodules: `git submodule update --init --recursive`
+3. Configure and build:
+
+   ```sh
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO_SDK_PATH=<sdk>
+   cmake --build build --target ds5-bridge
+   ```
+
+Build options:
+
+| Option | Effect |
+|---|---|
+| `-DPICO_W_BUILD=ON` | Pico W build |
+| `-DWAVESHARE_RP2350B_PLUS_W_BUILD=ON` | Waveshare RP2350B-Plus-W build |
+| `-DENABLE_STATS=ON` | Measurement build, see below |
+| `-DENABLE_UART_STDIO=ON` | Log output on the default UART pins |
+| `-DENABLE_BATT_LED=OFF` | No low-battery LED warning |
+| `-DDS5_WARNINGS_AS_ERRORS=ON` | Fail on any compiler warning in `src/` (CI uses it) |
+
+Local builds (default `VERSION=dev`) also accept a reboot-to-BOOTSEL command from the web config's **Reboot to
+Bootloader** button. Release and CI builds leave it out; use the triple click instead.
+
+### Measurement build
+
+The measurement firmware records input and output delays, Bluetooth queue levels, dropped haptics frames, the audio
+rate, main loop stalls, how strong the haptics are (and what converting them to 8 bits loses), the rumble and trigger
+output the game sends, and the Bluetooth link's role, mode and input gaps. It behaves like the normal firmware
+otherwise. Pull request builds upload it as the `ds5-bridge-stats` artifact; it is not part of releases.
+
+Flash it, connect the controller, then run (needs `pip install hidapi`):
+
+```sh
+python tools/stats.py                # one line per second; Ctrl+C prints a summary
+python tools/stats.py --csv run.csv  # also save every second to a CSV file
+```
+
+The column meanings are listed at the top of `tools/stats.py`.
+
+Two audio tests need Windows and `pip install hidapi sounddevice numpy`:
+
+- `python tools/audio_latency.py` plays clicks into the haptics channels and reports how long Windows takes to deliver
+  them to the dongle. Needs the measurement firmware.
+- `python tools/speaker_loopback.py` compares `audio_buffer_length` values by playing tone bursts through the
+  controller speaker and timing them on the controller microphone. Works with any firmware and does not change the
+  saved settings.
+
+### How it stays fast at 150 MHz
+
+The audio path (Opus encoding and decoding, the resampler and the Bluetooth and USB packet handling) runs from RAM
+instead of flash, which removes flash-fetch stalls from the time-critical code. That lets the full audio path run at
+the stock 150 MHz clock, with no overclock or voltage increase. If a build for another board fails to boot, lower the
+CPU frequency (or raise the voltage) in `CMakeLists.txt`.
+
+## Credits
+
+- [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle), the upstream project this fork is based on, and its
+  contributors. Upstream has a [Discord server](https://discord.gg/hM4ntchGCa) and a list of other community forks
+  with different feature sets.
+- [rafaelvaloto/Pico_W-Dualsense](https://github.com/rafaelvaloto/Pico_W-Dualsense): project inspiration
+- [egormanga/SAxense](https://apps.sdore.me/SAxense): Bluetooth haptics proof of concept
+- [Sony DualSense on the Controllers wiki](https://controllers.fandom.com/wiki/Sony_DualSense): report structure
+  documentation
+- [Paliverse/DualSenseX](https://github.com/Paliverse/DualSenseX): speaker report packet
+- [Nielk1's research report and packet samples](https://github.com/egormanga/SAxense/issues/1)
+
+Found a bug in this fork? Please [open an issue](../../issues).

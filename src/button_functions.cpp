@@ -42,7 +42,11 @@ static void __no_inline_not_in_flash_func(button_read_cb)(void *param) {
                     GPIO_OVERRIDE_LOW << IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_LSB,
                     IO_QSPI_GPIO_QSPI_SS_CTRL_OEOVER_BITS);
 
-    for (volatile int i = 0; i < 1000; ++i);
+    // Settle delay; volatile keeps the compiler from removing the loop.
+    volatile int settle = 0;
+    while (settle < 1000) {
+        settle = settle + 1;
+    }
 
 #if PICO_RP2350
     *out = !(sio_hw->gpio_hi_in & SIO_GPIO_HI_IN_QSPI_CSN_BITS);

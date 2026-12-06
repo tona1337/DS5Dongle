@@ -96,6 +96,7 @@ static void enter_state(wake_state_t s) {
 }
 
 static void request_host_wake(const char *reason) {
+    (void) reason; // only printed by WAKE_DBG
     bool ok = tud_remote_wakeup();
 
     // Linux quirk: Sometimes Linux fails to set the REMOTE_WAKEUP feature
@@ -148,6 +149,7 @@ bool wake_defer_usb_reconnect(void) {
 }
 
 extern "C" void tud_suspend_cb(bool remote_wakeup_en) {
+    (void) remote_wakeup_en; // only printed by WAKE_DBG
     button_shortcut_reset(); // Never carry a latched modifier across USB suspend.
     touchpad_mouse_on_usb_suspend();
     WAKE_DBG("tud_suspend_cb remote_wakeup_en=%d prev_state=%s",

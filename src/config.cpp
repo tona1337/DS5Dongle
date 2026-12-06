@@ -225,6 +225,18 @@ void shortcut_valid() {
 void config_load() {
     memcpy(&storage, get_xip_addr(CONFIG_FLASH_OFFSET), sizeof(storage));
 
+    // config_save() stores a CRC over the body and Button area. A stored
+    // config whose CRC does not match was damaged (e.g. power lost mid-write):
+    // start from defaults rather than trust fields that may only look valid.
+    // An erased or never-written sector has no magic and takes the existing
+    // first-boot path in config_valid().
+    if (config.magic == CONFIG_MAGIC && config.size == sizeof(Config_body) &&
+        config.crc32 != calc_config_crc(storage)) {
+        printf("[Config] Stored config failed its CRC check, resetting to defaults\n");
+        memset(&storage, 0xFF, sizeof(storage));
+        config.magic = CONFIG_MAGIC;
+    }
+
     config_valid();
 }
 

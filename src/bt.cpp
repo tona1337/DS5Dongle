@@ -820,7 +820,8 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                 bt_disconnect();
             }
         } else if (channel == hid_control_cid) {
-            if (packet[0] == 0xA3) {
+            // A feature report reply is 0xA3, the report id, then the body.
+            if (size >= 2 && packet[0] == 0xA3) {
                 const uint8_t report_id = packet[1];
                 feature_data[report_id].assign(packet + 2, packet + size);
                 feature_rx_epoch[report_id]++;
@@ -830,7 +831,8 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                 printf_hexdump(packet, size);
 #endif
                 if (report_id == 0x20) {
-                    if (packet[23] == 0x44) {
+                    // A reply too short to carry the model byte is treated as a DS5.
+                    if (size > 23 && packet[23] == 0x44) {
                         printf("Connected DSE Controller\n");
                         is_dse = true;
 

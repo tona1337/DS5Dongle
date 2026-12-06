@@ -43,14 +43,7 @@ else ()
         set(PICO_BOARD pico2_w CACHE STRING "Board type")
 endif ()
 
-# Diagnostic: confirm PICO_BOARD resolution actually applied. Build log will
-# show which board path was taken. Remove these once verified on hardware.
 message(STATUS "DS5Dongle build target -- PICO_BOARD=${PICO_BOARD}")
-message(STATUS "DS5Dongle build target -- PICO_W_BUILD=${PICO_W_BUILD}")
-message(STATUS "DS5Dongle build target -- WAVESHARE_RP2350B_PLUS_W_BUILD=${WAVESHARE_RP2350B_PLUS_W_BUILD}")
-message(STATUS "DS5Dongle build target -- PICO_BOARD_HEADER_DIRS=${PICO_BOARD_HEADER_DIRS}")
-#set(PICO_CYW43_SUPPORTED 1)
-#set(PICO_CYW43_ARCH_THREADSAFE_BACKGROUND 1)
 
 option(ENABLE_SERIAL "Enable USB CDC serial printf output" OFF)
 if (ENABLE_SERIAL)
@@ -94,21 +87,14 @@ else ()
 endif ()
 message(STATUS "DS5Dongle reboot-to-BOOTSEL host command: ${ENABLE_REBOOT_BOOTSEL_VALUE} (VERSION=${VERSION})")
 
-option(PICO_W_BUILD "Build for Rasberry Pi Pico W, audio is missing" OFF)
 if (PICO_W_BUILD)
         set(CYW43_PIO_CLOCK_DIV_VALUE 3)
         set(SYS_CLOCK_KHZ_VALUE 200000)
         set(DISABLE_SPEAKER_PROC_VALUE 1)
 else ()
-        if(DISABLE_SPEAKER_PROC_VALUE)
-            set(CYW43_PIO_CLOCK_DIV_VALUE 2)
-            set(SYS_CLOCK_KHZ_VALUE 150000)
-        else ()
-            set(CYW43_PIO_CLOCK_DIV_VALUE 2)
-            set(SYS_CLOCK_KHZ_VALUE 150000)
-        endif ()
+        set(CYW43_PIO_CLOCK_DIV_VALUE 2)
+        set(SYS_CLOCK_KHZ_VALUE 150000)
 endif ()
-
 
 
 # Pull in Raspberry Pi Pico SDK (must be before project)

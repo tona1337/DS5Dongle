@@ -274,6 +274,7 @@ jobs:
           cmake -S . -B "build/$BUILD_DIR" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DPICO_SDK_PATH="$PICO_SDK_PATH" \
+            -DDS5_WARNINGS_AS_ERRORS=ON \
             "${EXTRA_ARGS[@]}" \
             "${VERSION_ARG[@]}"
           cmake --build "build/$BUILD_DIR" --target ds5-bridge

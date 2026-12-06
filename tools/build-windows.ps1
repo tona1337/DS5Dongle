@@ -23,8 +23,8 @@
 
 .PARAMETER Repo
     When run standalone (the script is not inside a checkout), the project
-    git URL to clone. Defaults to the upstream project. Override to build a
-    fork.
+    git URL to clone. Defaults to this fork (tona1337/DS5Dongle). Override
+    to build another fork or upstream.
 
 .PARAMETER Ref
     Branch, tag or commit to build when cloned standalone. Empty = the
@@ -50,7 +50,7 @@ param(
     [switch]$Clean,
     # Project to build when this script is run standalone (not from inside a
     # checkout). Override to build a fork.
-    [string]$Repo = 'https://github.com/awalol/DS5Dongle.git',
+    [string]$Repo = 'https://github.com/tona1337/DS5Dongle.git',
     # Branch/tag/SHA to build when cloned standalone. Empty = default branch.
     [string]$Ref = ''
 )

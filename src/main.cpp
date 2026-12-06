@@ -342,13 +342,14 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
         // TinyUSB owns this buffer. USB printf() may re-enter tud_task() and reuse it,
         // so copy the entire command before printing or processing it.
         uint8_t buf_copy[CFG_TUD_HID_EP_BUFSIZE];
-        memcpy(buf_copy, buffer, bufsize);
+        const uint16_t n = bufsize < sizeof(buf_copy) ? bufsize : (uint16_t) sizeof(buf_copy);
+        memcpy(buf_copy, buffer, n);
 
 #if ENABLE_VERBOSE
         printf("[HID] Receive 0x%02X setting config, funcid:0x%02X\n", report_id, buf_copy[0]);
 #endif
 
-        pico_cmd_set(report_id, buf_copy, bufsize);
+        pico_cmd_set(report_id, buf_copy, n);
         return;
     }
 

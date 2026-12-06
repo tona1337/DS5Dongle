@@ -48,6 +48,11 @@ speaker audio to the controller about 10.7 ms sooner but sends twice as many pac
 lower-latency choice when the Bluetooth link is good; keep double packet mode if haptics stutter or the speaker
 crackles at a distance or with Wi-Fi interference.
 
+**Audio buffer** (`audio_buffer_length`, 16–128). How much audio the controller buffers before playing it. Measured
+with `tools/speaker_loopback.py`, the speaker plays about 25 ms sooner at 32 (default for new installs) than at 48 or
+64, which perform the same. 16 is about 10 ms faster still but crackles in games. Raise it if the speaker crackles
+or haptics stutter. An existing configuration keeps its value.
+
 ## Overview
 
 This project enables the Raspberry Pi Pico2W (or other compatible board, e.g. the Waveshare RP2350B-Plus-W) to function as a Bluetooth bridge for the DualSense controller, allowing wireless connectivity with enhanced haptics support.
@@ -311,6 +316,14 @@ python tools/stats.py --csv run.csv  # also save every second to a CSV file
 ```
 
 The column meanings are listed at the top of `tools/stats.py`.
+
+Two audio tests need `pip install hidapi sounddevice numpy` and Windows:
+
+- `python tools/audio_latency.py` plays clicks into the haptics channels and reports how long Windows takes to deliver
+  them to the dongle. Needs the measurement firmware.
+- `python tools/speaker_loopback.py` compares `audio_buffer_length` values by playing tone bursts through the
+  controller speaker and timing them on the controller microphone. Works with any firmware and does not change the
+  saved settings.
 
 On macOS, `tools/build-macos.sh` can prepare a repo-local Pico SDK checkout, prompt to install missing Homebrew build
 tools, initialize submodules, pin TinyUSB, and build the firmware:

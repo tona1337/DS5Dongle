@@ -305,7 +305,8 @@ Useful options for step 3:
 ### Measurement build
 
 The measurement firmware records input and output delays, Bluetooth queue levels, dropped haptics frames, the
-audio rate and main loop stalls. It behaves like the normal firmware otherwise. Pull request builds upload it as the
+audio rate, main loop stalls, how strong the haptics are (and what converting them to 8 bits loses), and what rumble
+and trigger output the game sends. It behaves like the normal firmware otherwise. Pull request builds upload it as the
 `ds5-bridge-stats` artifact; it is not part of releases.
 
 Flash it, connect the controller, then run (needs `pip install hidapi`):

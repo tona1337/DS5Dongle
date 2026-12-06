@@ -8,7 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - A measurement build (`-DENABLE_STATS=ON`) and `tools/stats.py`, which show input and output delays, Bluetooth queue
-  levels, dropped haptics frames, the audio rate and main loop stalls while you play. Normal builds are unchanged.
+  levels, dropped haptics frames, the audio rate and main loop stalls while you play. It also shows how strong the
+  haptics are and what converting them to 8 bits loses, and the rumble and trigger output the game sends. Normal
+  builds are unchanged.
 - `tools/audio_latency.py`, which measures how long Windows takes to deliver haptics audio to the dongle (needs the
   measurement build), and `tools/speaker_loopback.py`, which compares `audio_buffer_length` values through the
   controller speaker and microphone.

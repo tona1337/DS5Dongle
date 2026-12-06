@@ -61,12 +61,11 @@ static void disable_state_value(USBGetStateData &state_data, int index) {
 }
 
 void button_remap_apply(USBGetStateData &state_data) {
-    // 函数逻辑：flash 保存按键映射表
-    // key: 原始按键 value: 目标按键
+    // The remap table is stored in flash; index: physical button, value:
+    // target button.
     //
-    // 先将有映射目标的按钮的状态设为 0 未按下
-    // 然后遍历按键映射表。
-    // 如果目标按键有映射，那就将目标按键的状态设置为原始按键状态
+    // First every remapped button is set to 0 (not pressed). Then, walking the
+    // table, each target button takes the state of its physical button.
 
     const auto &remap_table = get_button().button_remap;
     const USBGetStateData state_copy = state_data;

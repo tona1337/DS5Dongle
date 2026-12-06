@@ -372,7 +372,7 @@ struct __attribute__((packed)) SetStateData { // 47
 /*38.2*/ uint8_t EnableImprovedRumbleEmulation: 1; // Use instead of EnableRumbleEmulation
                                                    // requires FW >= 0x0224
                                                    // No need to halve rumble strength
-/*38.3*/ uint8_t UseRumbleNotHaptics2: 1; // 在 NinjaGaiden4 出现，与 UseRumbleNotHaptics 工作效果相同
+/*38.3*/ uint8_t UseRumbleNotHaptics2: 1; // seen in Ninja Gaiden 4; works the same as UseRumbleNotHaptics
 /*38.3*/ uint8_t UNKBITC: 4; // unused
 /*    */
 /*39.0*/ uint8_t HapticLowPassFilter: 1;

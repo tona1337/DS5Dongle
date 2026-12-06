@@ -5,4 +5,4 @@ build
 example
 .DS_Store
 .cache
-/tools/__pycache__
+__pycache__/

@@ -1,7 +1,7 @@
 """Host regression: python tests/test_stats.py (requires g++ on PATH).
 
-tools/stats.py decodes feature reports 0xFC and 0xFD by hand; this keeps its
-field lists in step with StatsReport and StatsLoopReport in src/stats.h.
+tools/stats.py and tools/audio_latency.py decode feature reports 0xFC to 0xFF
+by hand; this keeps their field lists in step with the structs in src/stats.h.
 """
 from pathlib import Path
 import struct
@@ -66,6 +66,11 @@ class StatsLayoutTests(unittest.TestCase):
         members = [(name, name) for name in names]
         self.assertEqual(firmware_offsets('StatsAudioReport', members), python_offsets(fields))
 
+    def test_haptics_layout_matches_firmware(self):
+        members = [(name, name.removeprefix('hap_')) for name, _ in stats.HAPTICS_FIELDS]
+        self.assertEqual(firmware_offsets('StatsHapticsReport', members),
+                         python_offsets(stats.HAPTICS_FIELDS))
+
     def test_ids_match_firmware(self):
         header = (ROOT / 'src' / 'stats.h').read_text()
         self.assertIn(f'#define STATS_REPORT_ID 0x{stats.REPORT_STATS:02X}', header)
@@ -74,6 +79,8 @@ class StatsLayoutTests(unittest.TestCase):
         self.assertIn(f'#define STATS_LOOP_REPORT_VERSION {stats.LOOP_REPORT_VERSION}', header)
         self.assertIn(f'#define STATS_AUDIO_REPORT_ID 0x{audio_latency.REPORT_AUDIO:02X}', header)
         self.assertIn(f'#define STATS_AUDIO_REPORT_VERSION {audio_latency.AUDIO_REPORT_VERSION}', header)
+        self.assertIn(f'#define STATS_HAPTICS_REPORT_ID 0x{stats.REPORT_HAPTICS:02X}', header)
+        self.assertIn(f'#define STATS_HAPTICS_REPORT_VERSION {stats.HAPTICS_REPORT_VERSION}', header)
         # The section names follow enum StatsSection.
         enum = [line.split(',')[0].strip() for line in header.splitlines()
                 if line.strip().startswith('STATS_SEC_') and 'COUNT' not in line]

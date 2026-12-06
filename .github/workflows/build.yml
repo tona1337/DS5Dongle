@@ -1,15 +1,24 @@
 name: Build firmware
 
+# Runs on pull requests into master, including ones from other people's
+# forks, so the required checks can pass for every PR. The pull_request
+# event runs fork code with a read-only token and no secrets.
+# workflow_dispatch allows a manual run on any branch.
 on:
-  push:
+  pull_request:
     branches:
-      - "**"
+      - master
   workflow_dispatch:
 
-# Branch builds only read the repository; the release workflow is the only
+# PR builds only read the repository; the release workflow is the only
 # one that needs write access (to attach assets to a release).
 permissions:
   contents: read
+
+# A new push to a PR cancels that PR's build still in progress.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   host-tests:
@@ -28,7 +37,9 @@ jobs:
     name: Build UF2 artifacts
     uses: ./.github/workflows/build-firmware.yml
     with:
-      version: ${{ github.sha }}   # reusable build shortens a full SHA to 7
+      # The PR's head commit, not the temporary merge commit GitHub builds.
+      # The reusable build shortens a full SHA to 7 characters.
+      version: ${{ github.event.pull_request.head.sha || github.sha }}
       picow: true
       waveshare: true
       no_batt_led_check: true

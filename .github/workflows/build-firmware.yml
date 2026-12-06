@@ -171,7 +171,7 @@ jobs:
           IN_UPLOAD_TAG: ${{ inputs.upload_tag }}
         run: |
           v="$IN_VER"
-          # A full 40-char commit SHA (build.yml passes github.sha) is
+          # A full 40-char commit SHA (build.yml passes the PR head SHA) is
           # shortened to 7 chars, matching the previous build.yml behaviour.
           if printf '%s' "$v" | grep -qE '^[0-9a-f]{40}$'; then
             v="${v:0:7}"

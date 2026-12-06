@@ -152,7 +152,9 @@ endif ()
 add_library(wdl_resampler STATIC
         src/wdl_resample.cpp
 )
-target_include_directories(wdl_resampler PUBLIC
+# SYSTEM: WDL is third-party code; its headers must not trip the project's
+# warning flags in the files that include them.
+target_include_directories(wdl_resampler SYSTEM PUBLIC
         lib/WDL/WDL
 )
 

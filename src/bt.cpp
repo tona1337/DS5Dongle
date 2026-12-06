@@ -110,18 +110,6 @@ void bt_register_disconnect_callback(bt_disconnect_callback_t callback) {
     bt_disconnect_callback = callback;
 }
 
-void bt_send_packet(uint8_t *data, uint16_t len) {
-    if (hid_interrupt_cid != 0) {
-        l2cap_send(hid_interrupt_cid, data, len);
-    }
-}
-
-void bt_send_control(uint8_t *data, uint16_t len) {
-    if (hid_control_cid != 0) {
-        l2cap_send(hid_control_cid, data, len);
-    }
-}
-
 bool bt_disconnect() {
     if (acl_handle == HCI_CON_HANDLE_INVALID) {
         return false;
@@ -185,21 +173,6 @@ int bt_init() {
     hci_power_control(HCI_POWER_ON);
     return 0;
 }
-
-/*int main() {
-    stdio_init_all();
-
-    /*while (!stdio_usb_connected()) {
-        sleep_ms(100);
-    }
-    printf("USB Serial connected!\n");#1#
-
-    bt_init();
-
-    while (1) {
-        sleep_ms(10);
-    }
-}*/
 
 // Persist the current bt_cleared_addrs[] blacklist to BTstack TLV flash.
 // Empty list -> delete the tag. Called whenever the list changes.
@@ -562,7 +535,6 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 break;
             }
             if (event_type == HCI_EVENT_INQUIRY_COMPLETE) {
-                // gap_inquiry_start(30);
                 gap_connectable_control(1);
                 gap_discoverable_control(1);
             }
@@ -577,7 +549,6 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 new_pair = false;
                 candidate_requires_sdp = false;
                 printf("[HCI] Create connection rejected\n");
-                // gap_inquiry_start(30);
             }
             if (opcode == HCI_OPCODE_HCI_INQUIRY_CANCEL) {
                 bt_inquiring = false;
@@ -646,7 +617,6 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 new_pair = false;
                 candidate_requires_sdp = false;
                 printf("[HCI] ACL connect failed status=0x%02X\n", status);
-                // gap_inquiry_start(30);
             }
             break;
         }
@@ -779,8 +749,6 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             if (bt_disconnect_callback) {
                 bt_disconnect_callback();
             }
-            // gap_inquiry_start(30);
-            // bt_inquiring = true;
             break;
         }
 
@@ -820,8 +788,6 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
 
     if (packet_type == L2CAP_DATA_PACKET) {
         if (channel == hid_interrupt_cid) {
-            // printf("[L2CAP] HID Interrupt data len=%u\n", size);
-            // printf_hexdump(packet, size);
             bt_data_callback(INTERRUPT, packet, size);
 
             // 静默检测
@@ -947,15 +913,9 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
 
                     gap_connectable_control(false);
                     gap_discoverable_control(false);
-                    // tud_connect();
                 } else {
-                    printf("[L2CAP] Unknown Channel psm: 0x%02X", psm);
+                    printf("[L2CAP] Unknown Channel psm: 0x%02X\n", psm);
                 }
-
-                /*if (hid_control_cid != 0 && hid_interrupt_cid != 0) {
-                    printf("[L2CAP] HID channels ready, request CAN_SEND_NOW for SET_PROTOCOL\n");
-                    l2cap_request_can_send_now_event(hid_control_cid);
-                }*/
             } else {
                 const uint16_t psm = l2cap_event_channel_opened_get_psm(packet);
                 hid_control_cid = 0;
@@ -993,7 +953,6 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
         }
 
         case L2CAP_EVENT_CAN_SEND_NOW: {
-            // printf("[L2CAP] L2CAP_EVENT_CAN_SEND_NOW\n");
 
             send_element send_packet{};
             if (queue_try_remove(&send_fifo, &send_packet)) {

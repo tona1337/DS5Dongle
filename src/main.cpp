@@ -85,7 +85,6 @@ void __not_in_flash_func(interrupt_loop)() {
 }
 
 void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
-    // printf("[Main] BT data callback: channel=%u len=%u\n", channel, len);
     if (channel == INTERRUPT && len > 2 && data[1] == 0x31) {
         // Mic audio: controller signals mic payload via bit1 of data[2];
         // the opus-encoded mic frame starts at data+4.
@@ -113,15 +112,9 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
             };
             update_state(state);
         }
-        /*if (((data[12] >> 2) & 1) != ((interrupt_in_data[9] >> 2) & 1)) {
-            // 如果开启了扬声器静音，这时候再按下麦克风静音，会导致扬声器静音接触。实测有线连接 DS5 也会有这个 bug
-            // 有 bug，会导致游戏设置与固件设置冲突。但是实测有线连接在游戏外也不支持开关静音，先不做了。
-            const SetStateData state{
-                .AllowAudioMute = 1,
-                .MicMute = !((interrupt_in_data[56] >> 2) & 1),
-            };
-            update_state(state);
-        }*/
+        // The mute button is deliberately not turned into a mic-mute command
+        // here: doing so fought the game's own mute setting, and a wired DS5
+        // does not toggle mute outside games either.
 
         // Dock: USB power without USB data (a host cable sets both); require
         // sustained dock contact for 2 seconds before triggering sleep / disconnect.

@@ -73,7 +73,6 @@ static_assert(offsetof(ConfigStorage, button) == CONFIG_STORAGE_SIZE);
 static_assert(BUTTON_REMAP_COUNT <= BUTTON_REPORT_SIZE); // 0xFA payload
 static_assert(sizeof(Button::shortcuts) <= BUTTON_REPORT_SIZE); // 0xFB payload
 
-void config_default();
 void config_load();
 bool config_save();
 Config_body& get_config();
@@ -84,7 +83,6 @@ void set_shortcut(const uint8_t *new_shortcuts, uint16_t len);
 void config_valid();
 void button_remap_valid();
 void shortcut_valid();
-void set_config(const Config_body &new_config);
 extern bool is_dse;
 
 #endif //DS5_BRIDGE_CONFIG_H

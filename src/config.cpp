@@ -339,17 +339,3 @@ void set_config(const uint8_t *new_config, const uint16_t len) {
     state.NoiseCancelEnable = 1;
     update_state(state);
 }
-
-void set_config(const Config_body &new_config) {
-    const bool controller_connected = bt_is_connected();
-    gpio_on_disconnect();
-
-    config.body = new_config;
-    config_valid();
-
-    if (controller_connected && config.body.status_gpio_mode != STATUS_GPIO_MODE_BUTTON) {
-        gpio_on_connect();
-    } else {
-        gpio_on_disconnect();
-    }
-}

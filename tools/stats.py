@@ -9,8 +9,9 @@ ds5-bridge-stats artifact), flash it, connect the controller and run:
   python tools/stats.py --csv run.csv    # also save every window to a CSV file
   python tools/stats.py --seconds 300    # stop by itself after 5 minutes
 
-The firmware counts events between two reads of feature report 0xFC (layout:
-StatsReport in src/stats.h). Each line covers the time since the line before.
+The firmware counts events between two reads of feature reports 0xFC
+(StatsReport in src/stats.h) and 0xFD (StatsLoopReport). Each line covers the
+time since the line before.
 
 Columns:
   in    controller input reports per second over Bluetooth, the average and
@@ -24,9 +25,11 @@ Columns:
   hap   haptics frames per second and frames dropped before sending
   spk   speaker frames per second and frames dropped
   usb   audio sample rate the PC is sending (should be close to 48000)
-  loop  longest main loop pass and how many passes took over 1 ms
+  loop  longest main loop pass, how many passes took over 1 ms, and the
+        slowest part of the loop with its longest run
   wait  blocking Bluetooth control waits and the longest one
-  rssi  Bluetooth signal strength in dBm
+  link  received signal relative to the controller's ideal range: 0 is good,
+        negative is weaker (not dBm)
 
 Requires: pip install hidapi
 """
@@ -40,6 +43,8 @@ from config_tool import FEATURE_REPORT_LEN, open_device
 
 REPORT_STATS = 0xFC
 REPORT_VERSION = 1
+REPORT_LOOP = 0xFD
+LOOP_REPORT_VERSION = 1
 
 FIELDS = (
     ("version", "B"),
@@ -78,6 +83,14 @@ FORMAT = "<" + "".join(f for _, f in FIELDS)
 SIZE = struct.calcsize(FORMAT)
 NAMES = [n for n, _ in FIELDS]
 
+# Main loop sections, in the order of enum StatsSection in src/stats.h.
+SECTIONS = ("bt_poll", "usb_task", "audio", "input", "button", "other")
+LOOP_HEADER = (("loop_version", "B"), ("section_count", "B"), ("loop_window_ms", "H"))
+SECTION_FIELDS = (("max_us", "H"), ("over_500us", "H"), ("total_us", "I"))
+LOOP_FORMAT = "<" + "".join(f for _, f in LOOP_HEADER) + "".join(f for _, f in SECTION_FIELDS) * len(SECTIONS)
+LOOP_SIZE = struct.calcsize(LOOP_FORMAT)
+LOOP_NAMES = [n for n, _ in LOOP_HEADER] + [f"{s}_{n}" for s in SECTIONS for n, _ in SECTION_FIELDS]
+
 # Sums and maxima kept for the summary.
 COUNTS = ("bt_in_reports", "usb_in_reports", "usb_in_failures", "usb_out_reports",
           "ctl_sent", "aud_sent", "send_queue_drops", "l2cap_errors",
@@ -90,32 +103,49 @@ AVERAGES = (("usb_in_lat_avg_us", "usb_in_reports"),
             ("aud_lat_avg_us", "aud_sent"))
 
 
-def read_stats(dev):
+class DongleGone(Exception):
+    """The dongle stopped answering, e.g. unplugged or no controller."""
+
+
+def read_feature(dev, report_id, size):
     try:
-        data = dev.get_feature_report(REPORT_STATS, FEATURE_REPORT_LEN)
+        data = dev.get_feature_report(report_id, FEATURE_REPORT_LEN)
     except OSError as exc:
-        sys.exit(f"Reading report 0x{REPORT_STATS:02X} failed ({exc}). "
-                 "Is a measurement build (-DENABLE_STATS=ON) flashed?")
-    raw = bytes(data[1:]) if data and data[0] == REPORT_STATS else bytes(data or b"")
-    if len(raw) < SIZE:
-        sys.exit(f"Short stats report: {len(raw)} bytes, expected {SIZE}. "
-                 "Is a measurement build (-DENABLE_STATS=ON) flashed?")
-    s = dict(zip(NAMES, struct.unpack_from(FORMAT, raw)))
-    if s["version"] != REPORT_VERSION:
-        sys.exit(f"Stats report version {s['version']}, this script reads version "
-                 f"{REPORT_VERSION}. Use the stats.py from the same commit as the firmware.")
+        raise DongleGone(str(exc)) from exc
+    raw = bytes(data[1:]) if data and data[0] == report_id else bytes(data or b"")
+    if len(raw) < size:
+        raise DongleGone(f"short report 0x{report_id:02X}: {len(raw)} of {size} bytes")
+    return raw
+
+
+def read_window(dev):
+    """One window of both reports as a single dict."""
+    s = dict(zip(NAMES, struct.unpack_from(FORMAT, read_feature(dev, REPORT_STATS, SIZE))))
+    s.update(zip(LOOP_NAMES, struct.unpack_from(LOOP_FORMAT, read_feature(dev, REPORT_LOOP, LOOP_SIZE))))
     return s
 
 
+def check_versions(s):
+    if s["version"] != REPORT_VERSION or s["loop_version"] != LOOP_REPORT_VERSION:
+        sys.exit(f"Stats report versions {s['version']}/{s['loop_version']}, this script reads "
+                 f"{REPORT_VERSION}/{LOOP_REPORT_VERSION}. Use the stats.py from the same commit "
+                 "as the firmware.")
+
+
 def ms(us):
-    text = f"{us / 1000:.1f}"
-    return ">65" if us >= 0xFFFF else text
+    return ">65" if us >= 0xFFFF else f"{us / 1000:.1f}"
+
+
+def slowest_section(s):
+    name = max(SECTIONS, key=lambda sec: s[f"{sec}_max_us"])
+    return name, s[f"{name}_max_us"]
 
 
 def line(s):
     w = max(s["window_ms"], 1) / 1000
     rate = lambda key: s[key] / w
     connected = "" if s["flags"] & 0x01 else "  (no controller)"
+    worst, worst_us = slowest_section(s)
     return (
         f"in {rate('bt_in_reports'):4.0f}Hz {ms(s['usb_in_lat_avg_us'])}/{ms(s['usb_in_lat_max_us'])}ms"
         f" gap {ms(s['bt_in_gap_max_us'])} | "
@@ -126,9 +156,9 @@ def line(s):
         f"hap {rate('haptic_frames'):3.0f} drop {s['haptic_drops']} | "
         f"spk {rate('spk_frames'):3.0f} drop {s['spk_drops']} | "
         f"usb {rate('usb_audio_frames'):5.0f} | "
-        f"loop {ms(s['loop_max_us'])}ms >1ms {s['loops_over_1ms']} | "
+        f"loop {ms(s['loop_max_us'])}ms >1ms {s['loops_over_1ms']} ({worst} {ms(worst_us)}) | "
         f"wait {s['blocking_waits']}/{ms(s['blocking_max_us'])}ms | "
-        f"rssi {s['rssi']}{connected}"
+        f"link {s['rssi']}{connected}"
     )
 
 
@@ -144,10 +174,18 @@ def summary(windows):
         avg[key] = sum(s[key] * s[count] for s in windows) / n if n else 0
     per_s = lambda key: tot[key] / seconds if seconds else 0
     with_drops = sum(1 for s in windows if s["haptic_drops"] or s["send_queue_drops"])
-    rssi = [s["rssi"] for s in windows if s["flags"] & 0x01]
+    link = [s["rssi"] for s in windows if s["flags"] & 0x01]
     flags = windows[-1]["flags"]
     mode = "single" if flags & 0x08 else "double"
     speaker = "on" if flags & 0x04 else "off"
+    loop_seconds = sum(s["loop_window_ms"] for s in windows) / 1000
+    section_lines = []
+    for sec in SECTIONS:
+        share = sum(s[f"{sec}_total_us"] for s in windows) / 1e4 / loop_seconds if loop_seconds else 0
+        longest = max(s[f"{sec}_max_us"] for s in windows)
+        slow = sum(s[f"{sec}_over_500us"] for s in windows)
+        section_lines.append(f"    {sec:9} {share:5.1f}% of the time, longest {ms(longest):>4} ms, "
+                             f"{slow / seconds if seconds else 0:5.1f}/s over 0.5 ms")
     return "\n".join((
         f"Summary over {seconds:.0f} s ({len(windows)} windows), packet mode {mode}, speaker {speaker}",
         f"  Input:   {per_s('bt_in_reports'):.0f} reports/s from the controller, "
@@ -164,8 +202,9 @@ def summary(windows):
         f"  USB audio from PC: {per_s('usb_audio_frames'):.1f} Hz",
         f"  Main loop: {per_s('loops'):.0f} passes/s, worst {ms(worst['loop_max_us'])} ms, "
         f"{tot['loops_over_1ms']} passes over 1 ms",
+        *section_lines,
         f"  Blocking waits: {tot['blocking_waits']}, worst {ms(worst['blocking_max_us'])} ms",
-        f"  RSSI: {min(rssi) if rssi else '?'} to {max(rssi) if rssi else '?'} dBm",
+        f"  Link quality: {min(link) if link else '?'} to {max(link) if link else '?'} (0 is good)",
         f"  Windows with dropped haptics or packets: {with_drops} of {len(windows)}",
     ))
 
@@ -178,10 +217,16 @@ def main():
     args = parser.parse_args()
 
     dev = open_device()
-    read_stats(dev)  # discard the window since boot or the last run
+    try:
+        check_versions(read_window(dev))  # discards the window since boot or the last run
+    except DongleGone as exc:
+        dev.close()
+        sys.exit(f"Reading the statistics failed ({exc}). "
+                 "Is a measurement build (-DENABLE_STATS=ON) flashed?")
+
     windows = []
     out = open(args.csv, "w", newline="") if args.csv else None
-    writer = csv.DictWriter(out, fieldnames=NAMES) if out else None
+    writer = csv.DictWriter(out, fieldnames=NAMES + LOOP_NAMES) if out else None
     if writer:
         writer.writeheader()
     start = time.monotonic()
@@ -189,7 +234,7 @@ def main():
     try:
         while not args.seconds or time.monotonic() - start < args.seconds:
             time.sleep(args.interval)
-            s = read_stats(dev)
+            s = read_window(dev)
             windows.append(s)
             if writer:
                 writer.writerow(s)
@@ -197,6 +242,8 @@ def main():
             print(f"{time.monotonic() - start:6.0f}s  {line(s)}")
     except KeyboardInterrupt:
         pass
+    except DongleGone:
+        print("The dongle disconnected (unplugged, or the controller turned off).")
     finally:
         if out:
             out.close()

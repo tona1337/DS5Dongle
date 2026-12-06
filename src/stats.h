@@ -63,7 +63,39 @@ struct __attribute__((packed)) StatsReport {
 };
 static_assert(sizeof(StatsReport) <= 63, "must fit the 63-byte feature report");
 
+// Main loop sections timed by StatsSectionTimer, in loop order.
+enum StatsSection : uint8_t {
+    STATS_SEC_BT_POLL,   // cyw43_arch_poll(): Bluetooth receive and send
+    STATS_SEC_USB_TASK,  // tud_task(): USB events and callbacks
+    STATS_SEC_AUDIO,     // audio_loop(): mic, haptics resampling, audio packets
+    STATS_SEC_INPUT,     // send_input_report()
+    STATS_SEC_BUTTON,    // button_check(): BOOTSEL polling
+    STATS_SEC_OTHER,     // wake, shortcuts, touchpad mouse, LEDs
+    STATS_SEC_COUNT
+};
+
+#define STATS_LOOP_REPORT_ID 0xFD
+#define STATS_LOOP_REPORT_VERSION 1
+
+struct __attribute__((packed)) StatsSectionTiming {
+    uint16_t max_us;      // longest single run in the window
+    uint16_t over_500us;  // runs longer than 0.5 ms
+    uint32_t total_us;    // time spent in the window
+};
+
+// Payload of feature report 0xFD: where the main loop spends its time, since
+// the previous read of this report.
+struct __attribute__((packed)) StatsLoopReport {
+    uint8_t version;
+    uint8_t section_count;
+    uint16_t window_ms;
+    StatsSectionTiming section[STATS_SEC_COUNT];
+};
+static_assert(sizeof(StatsLoopReport) <= 63, "must fit the 63-byte feature report");
+
 #if ENABLE_STATS
+
+#include "hardware/timer.h"
 
 void stats_loop_tick();
 void stats_bt_input();
@@ -78,7 +110,22 @@ void stats_haptic_frame(bool dropped);
 void stats_spk_pcm_drop();
 void stats_spk_frame(bool dropped);     // core 1
 void stats_blocking_wait(uint32_t us);
+void stats_section_end(StatsSection section, uint32_t start_us);
 uint16_t stats_read(uint8_t *buffer, uint16_t reqlen);
+uint16_t stats_read_loop(uint8_t *buffer, uint16_t reqlen);
+
+// Times one main loop section from construction to the end of its scope.
+class StatsSectionTimer {
+public:
+    explicit StatsSectionTimer(StatsSection section) : section_(section), start_us_(time_us_32()) {}
+    ~StatsSectionTimer() { stats_section_end(section_, start_us_); }
+    StatsSectionTimer(const StatsSectionTimer &) = delete;
+    StatsSectionTimer &operator=(const StatsSectionTimer &) = delete;
+
+private:
+    StatsSection section_;
+    uint32_t start_us_;
+};
 
 #else
 
@@ -95,6 +142,11 @@ static inline void stats_haptic_frame(bool) {}
 static inline void stats_spk_pcm_drop() {}
 static inline void stats_spk_frame(bool) {}
 static inline void stats_blocking_wait(uint32_t) {}
+
+class StatsSectionTimer {
+public:
+    explicit StatsSectionTimer(StatsSection) {}
+};
 
 #endif
 

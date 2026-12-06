@@ -68,6 +68,14 @@ uint64_t usb_in_pending_us = 0;
 uint64_t last_loop_us = 0;
 uint64_t last_aud_sent_us = 0;
 
+struct SectionWindow {
+    uint32_t max_us;
+    uint32_t over_500us;
+    uint64_t total_us;
+};
+SectionWindow sections[STATS_SEC_COUNT]{};
+uint64_t loop_window_start_us = 0;
+
 // Core 1 counters: monotonic, read and differenced by core 0.
 volatile uint32_t spk_frames_total = 0;
 volatile uint32_t spk_drops_total = 0;
@@ -185,6 +193,33 @@ void __not_in_flash_func(stats_spk_frame)(bool dropped) {
 void __not_in_flash_func(stats_blocking_wait)(uint32_t us) {
     win.blocking_waits++;
     win.blocking_max_us = std::max(win.blocking_max_us, us);
+}
+
+void __not_in_flash_func(stats_section_end)(StatsSection section, uint32_t start_us) {
+    const uint32_t us = time_us_32() - start_us;
+    SectionWindow &s = sections[section];
+    s.max_us = std::max(s.max_us, us);
+    if (us > 500) s.over_500us++;
+    s.total_us += us;
+}
+
+uint16_t stats_read_loop(uint8_t *buffer, uint16_t reqlen) {
+    const uint64_t now = time_us_64();
+    StatsLoopReport r{};
+    r.version = STATS_LOOP_REPORT_VERSION;
+    r.section_count = STATS_SEC_COUNT;
+    r.window_ms = loop_window_start_us ? sat16((now - loop_window_start_us) / 1000) : 0;
+    for (uint8_t i = 0; i < STATS_SEC_COUNT; i++) {
+        r.section[i].max_us = sat16(sections[i].max_us);
+        r.section[i].over_500us = sat16(sections[i].over_500us);
+        r.section[i].total_us = (uint32_t) std::min<uint64_t>(sections[i].total_us, UINT32_MAX);
+        sections[i] = SectionWindow{};
+    }
+    loop_window_start_us = now;
+
+    const uint16_t n = std::min<uint16_t>(sizeof(r), reqlen);
+    memcpy(buffer, &r, n);
+    return n;
 }
 
 uint16_t stats_read(uint8_t *buffer, uint16_t reqlen) {

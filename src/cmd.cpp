@@ -114,6 +114,14 @@ void pico_cmd_set(uint8_t report_id, uint8_t const *buffer, uint16_t bufsize) {
         return;
     }
 
+    // Function commands only arrive on 0xF6. The other ids are read-only
+    // (0xF7-0xF9) or handled above, so their bytes must not be read as a
+    // function id: a SET on 0xF9 starting with 0x02 would otherwise save
+    // the config to flash.
+    if (report_id != 0xf6) {
+        return;
+    }
+
     // 0x01 update config in variable
     // 0x02 write config to flash
     // 0x03 reconnect tinyusb device;

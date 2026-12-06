@@ -151,7 +151,9 @@ void config_valid() {
         printf("[Config] status_gpio_mode is invalid\n");
     }
     if (body->packet_mode > 1) {
-        body->packet_mode = 0;
+        // Single packet: each 10.7 ms haptics and speaker frame is sent as soon
+        // as it is ready instead of waiting to be paired with the next one.
+        body->packet_mode = 1;
         printf("[Config] packet_mode is invalid\n");
     }
     if (body->disconnect_on_dock > 1) {

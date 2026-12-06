@@ -42,11 +42,11 @@ The fixed rates repeat the last report whenever nothing new has arrived, as a wi
 then wait behind a repeat. Use them only if a game misbehaves in real-time mode. Reconnect the dongle after changing
 this setting. An existing configuration keeps its value.
 
-**Packet mode** (`packet_mode`). Haptics and controller speaker audio travel in 10.7 ms frames. Double packet mode
-(default) sends two frames per Bluetooth packet; single packet mode sends each frame on its own, which gets haptics and
-speaker audio to the controller about 10.7 ms sooner but sends twice as many packets. Single packet mode is the
-lower-latency choice when the Bluetooth link is good; keep double packet mode if haptics stutter or the speaker
-crackles at a distance or with Wi-Fi interference.
+**Packet mode** (`packet_mode`). Haptics and controller speaker audio travel in 10.7 ms frames. Single packet mode
+(default for new installs) sends each frame as soon as it is ready; double packet mode sends two frames per Bluetooth
+packet, which delays haptics and speaker audio by about 10.7 ms but sends half as many packets. Switch to double packet
+mode if haptics stutter or the speaker crackles at a distance or with Wi-Fi interference. An existing configuration
+keeps its value.
 
 **Audio buffer** (`audio_buffer_length`, 16–128). How much audio the controller buffers before playing it. Measured
 with `tools/speaker_loopback.py`, the speaker plays about 25 ms sooner at 32 (default for new installs) than at 48 or

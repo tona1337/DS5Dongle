@@ -454,7 +454,8 @@ static void sdp_device_id_packet_handler(uint8_t packet_type, uint16_t channel, 
                 sdp_device_id.product_id_available &&
                 sdp_device_id.vendor_id_source == DEVICE_ID_VENDOR_ID_SOURCE_USB &&
                 sdp_device_id.vendor_id == 0x054c &&
-                sdp_device_id.product_id == 0x0ce6;
+                (sdp_device_id.product_id == 0x0ce6 ||  // DualSense
+                 sdp_device_id.product_id == 0x0df2);   // DualSense Edge
             printf("[SDP] Device ID result status=0x%02X vendor=0x%04X product=0x%04X source=0x%04X\n",
                    status, sdp_device_id.vendor_id, sdp_device_id.product_id, sdp_device_id.vendor_id_source);
             candidate_requires_sdp = false;

@@ -10,8 +10,8 @@ ds5-bridge-stats artifact), flash it, connect the controller and run:
   python tools/stats.py --seconds 300    # stop by itself after 5 minutes
 
 The firmware counts events between two reads of feature reports 0xFC
-(StatsReport in src/stats.h) and 0xFD (StatsLoopReport). Each line covers the
-time since the line before.
+(StatsReport in src/stats.h), 0xFD (StatsLoopReport) and 0xFF
+(StatsHapticsReport). Each line covers the time since the line before.
 
 Columns:
   in    controller input reports per second over Bluetooth, the average and
@@ -23,6 +23,8 @@ Columns:
         and the longest gap between two of them
   q     highest Bluetooth send queue level (of 10) and packets dropped
   hap   haptics frames per second and frames dropped before sending
+  lvl   average/highest haptics level sent to the controller, in 8-bit steps
+        (127 is full scale); the average leaves out silence
   spk   speaker frames per second and frames dropped
   usb   audio sample rate the PC is sending (should be close to 48000)
   loop  longest main loop pass, how many passes took over 1 ms, and the
@@ -91,6 +93,30 @@ LOOP_FORMAT = "<" + "".join(f for _, f in LOOP_HEADER) + "".join(f for _, f in S
 LOOP_SIZE = struct.calcsize(LOOP_FORMAT)
 LOOP_NAMES = [n for n, _ in LOOP_HEADER] + [f"{s}_{n}" for s in SECTIONS for n, _ in SECTION_FIELDS]
 
+# Haptics levels, StatsHapticsReport in src/stats.h. Levels are 8-bit steps.
+REPORT_HAPTICS = 0xFF
+HAPTICS_REPORT_VERSION = 1
+HAPTICS_FIELDS = (
+    ("hap_version", "B"),
+    ("hap_window_ms", "H"),
+    ("hap_samples", "I"),
+    ("hap_silent", "I"),
+    ("hap_lost", "I"),
+    ("hap_low", "I"),
+    ("hap_mid", "I"),
+    ("hap_high", "I"),
+    ("hap_clipped", "I"),
+    ("hap_in_peak", "H"),
+    ("hap_out_peak_x100", "H"),
+    ("hap_mean_x100", "H"),
+    ("hap_round_loss_x100", "H"),
+    ("hap_clip_loss_x100", "H"),
+)
+HAPTICS_FORMAT = "<" + "".join(f for _, f in HAPTICS_FIELDS)
+HAPTICS_SIZE = struct.calcsize(HAPTICS_FORMAT)
+HAPTICS_NAMES = [n for n, _ in HAPTICS_FIELDS]
+HAPTICS_BUCKETS = ("hap_lost", "hap_low", "hap_mid", "hap_high", "hap_clipped")
+
 # Sums and maxima kept for the summary.
 COUNTS = ("bt_in_reports", "usb_in_reports", "usb_in_failures", "usb_out_reports",
           "ctl_sent", "aud_sent", "send_queue_drops", "l2cap_errors",
@@ -119,17 +145,20 @@ def read_feature(dev, report_id, size):
 
 
 def read_window(dev):
-    """One window of both reports as a single dict."""
+    """One window of all three reports as a single dict."""
     s = dict(zip(NAMES, struct.unpack_from(FORMAT, read_feature(dev, REPORT_STATS, SIZE))))
     s.update(zip(LOOP_NAMES, struct.unpack_from(LOOP_FORMAT, read_feature(dev, REPORT_LOOP, LOOP_SIZE))))
+    s.update(zip(HAPTICS_NAMES, struct.unpack_from(
+        HAPTICS_FORMAT, read_feature(dev, REPORT_HAPTICS, HAPTICS_SIZE))))
     return s
 
 
 def check_versions(s):
-    if s["version"] != REPORT_VERSION or s["loop_version"] != LOOP_REPORT_VERSION:
-        sys.exit(f"Stats report versions {s['version']}/{s['loop_version']}, this script reads "
-                 f"{REPORT_VERSION}/{LOOP_REPORT_VERSION}. Use the stats.py from the same commit "
-                 "as the firmware.")
+    found = (s["version"], s["loop_version"], s["hap_version"])
+    expected = (REPORT_VERSION, LOOP_REPORT_VERSION, HAPTICS_REPORT_VERSION)
+    if found != expected:
+        sys.exit(f"Stats report versions {found}, this script reads {expected}. "
+                 "Use the stats.py from the same commit as the firmware.")
 
 
 def ms(us):
@@ -154,12 +183,37 @@ def line(s):
         f" gap {ms(s['aud_gap_max_us'])} | "
         f"q {s['send_queue_max']} drop {s['send_queue_drops']} | "
         f"hap {rate('haptic_frames'):3.0f} drop {s['haptic_drops']} | "
+        f"lvl {s['hap_mean_x100'] / 100:5.1f}/{s['hap_out_peak_x100'] / 100:5.1f} | "
         f"spk {rate('spk_frames'):3.0f} drop {s['spk_drops']} | "
         f"usb {rate('usb_audio_frames'):5.0f} | "
         f"loop {ms(s['loop_max_us'])}ms >1ms {s['loops_over_1ms']} ({worst} {ms(worst_us)}) | "
         f"wait {s['blocking_waits']}/{ms(s['blocking_max_us'])}ms | "
         f"link {s['rssi']}{connected}"
     )
+
+
+def haptics_levels(windows):
+    """Summary lines on how strong the haptics were and what the conversion lost."""
+    samples = sum(s["hap_samples"] for s in windows)
+    active = samples - sum(s["hap_silent"] for s in windows)
+    if not active:
+        return ["    no haptics signal from the PC"]
+    # The window means and losses are shares of each window's total level;
+    # weight them by its non-silent samples.
+    weight = lambda s: s["hap_samples"] - s["hap_silent"]
+    weighted = lambda key: sum(s[key] * weight(s) for s in windows) / active / 100
+    in_peak = max(s["hap_in_peak"] for s in windows)
+    out_peak = max(s["hap_out_peak_x100"] for s in windows) / 100
+    buckets = {k: sum(s[k] for s in windows) / active * 100 for k in HAPTICS_BUCKETS}
+    return [
+        f"    signal {active / samples * 100:.0f}% of the time, average level {weighted('hap_mean_x100'):.1f} "
+        f"of 127, highest {out_peak:.1f} (PC peak {in_peak / 32768 * 100:.0f}% of full scale)",
+        f"    levels: under 1 step {buckets['hap_lost']:.0f}% (sent as zero), 1-8 {buckets['hap_low']:.0f}%, "
+        f"8-32 {buckets['hap_mid']:.0f}%, 32-127 {buckets['hap_high']:.0f}%, "
+        f"clipped {buckets['hap_clipped']:.1f}%",
+        f"    strength lost: {weighted('hap_round_loss_x100'):.1f}% to rounding toward zero, "
+        f"{weighted('hap_clip_loss_x100'):.1f}% to clipping",
+    ]
 
 
 def summary(windows):
@@ -198,6 +252,7 @@ def summary(windows):
         f"  Queue:   highest level {worst['send_queue_max']}/10, dropped {tot['send_queue_drops']}, "
         f"L2CAP errors {tot['l2cap_errors']}",
         f"  Haptics: {per_s('haptic_frames'):.1f} frames/s, dropped {tot['haptic_drops']}",
+        *haptics_levels(windows),
         f"  Speaker: {per_s('spk_frames'):.1f} frames/s, dropped {tot['spk_drops']}",
         f"  USB audio from PC: {per_s('usb_audio_frames'):.1f} Hz",
         f"  Main loop: {per_s('loops'):.0f} passes/s, worst {ms(worst['loop_max_us'])} ms, "
@@ -226,7 +281,7 @@ def main():
 
     windows = []
     out = open(args.csv, "w", newline="") if args.csv else None
-    writer = csv.DictWriter(out, fieldnames=NAMES + LOOP_NAMES) if out else None
+    writer = csv.DictWriter(out, fieldnames=NAMES + LOOP_NAMES + HAPTICS_NAMES) if out else None
     if writer:
         writer.writeheader()
     start = time.monotonic()

@@ -10,6 +10,8 @@
 #include "stats.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "bt.h"
@@ -80,6 +82,25 @@ uint64_t loop_window_start_us = 0;
 uint64_t last_loud_us = 0;
 uint64_t click_us = 0;
 uint16_t click_count = 0;
+
+// Haptics levels for report 0xFF, see stats_haptic_level().
+struct HapticsWindow {
+    uint32_t samples;
+    uint32_t silent;
+    uint32_t lost;
+    uint32_t low;
+    uint32_t mid;
+    uint32_t high;
+    uint32_t clipped;
+    uint32_t in_peak;
+    float out_peak;
+    // float: the RP2350 FPU is single precision, ample for one-second windows.
+    float sum;         // total level of the samples that are not silent
+    float round_loss;  // part of it rounding toward zero removes
+    float clip_loss;   // part of it clipping removes
+};
+HapticsWindow hap{};
+uint64_t hap_window_start_us = 0;
 
 // Core 1 counters: monotonic, read and differenced by core 0.
 volatile uint32_t spk_frames_total = 0;
@@ -180,6 +201,15 @@ void __not_in_flash_func(stats_sent)(const uint8_t *packet, uint32_t queued_us, 
 void __not_in_flash_func(stats_usb_audio)(const int16_t *samples, uint32_t frames, uint32_t channels) {
     win.usb_audio_frames += frames;
 
+    // Haptics are the last two channels.
+    for (uint32_t i = 0; i < frames; i++) {
+        const int16_t *frame = samples + i * channels;
+        for (uint32_t c = channels - 2; c < channels; c++) {
+            const uint32_t level = (uint32_t) std::abs((int32_t) frame[c]);
+            hap.in_peak = std::max(hap.in_peak, level);
+        }
+    }
+
     // Click detection for tools/audio_latency.py on the haptics channels
     // (the last two). The first loud sample after a quiet gap is a click;
     // the rest of its burst only extends the gap.
@@ -217,6 +247,58 @@ uint16_t stats_read_audio(uint8_t *buffer, uint16_t reqlen) {
 void __not_in_flash_func(stats_haptic_frame)(bool dropped) {
     win.haptic_frames++;
     if (dropped) win.haptic_drops++;
+}
+
+void __not_in_flash_func(stats_haptic_level)(float level) {
+    const float a = std::fabs(level);
+    hap.samples++;
+    if (a == 0.0f) {
+        hap.silent++;
+        return;
+    }
+    hap.out_peak = std::max(hap.out_peak, a);
+    hap.sum += a;
+    // The same conversion as audio.cpp: truncate, then clamp to -128..127.
+    const int sent = static_cast<int>(level);
+    if (sent > 127 || sent < -128) {
+        hap.clipped++;
+        hap.clip_loss += a - (sent > 0 ? 127.0f : 128.0f);
+        return;
+    }
+    hap.round_loss += a - (float) std::abs(sent);
+    if (a < 1.0f) hap.lost++;
+    else if (a < 8.0f) hap.low++;
+    else if (a < 32.0f) hap.mid++;
+    else hap.high++;
+}
+
+uint16_t stats_read_haptics(uint8_t *buffer, uint16_t reqlen) {
+    const uint64_t now = time_us_64();
+    const auto share_x100 = [](float part, float whole) {
+        return whole > 0 ? sat16((uint64_t) (part / whole * 10000.0f + 0.5f)) : (uint16_t) 0;
+    };
+    StatsHapticsReport r{};
+    r.version = STATS_HAPTICS_REPORT_VERSION;
+    r.window_ms = hap_window_start_us ? sat16((now - hap_window_start_us) / 1000) : 0;
+    r.samples = hap.samples;
+    r.silent = hap.silent;
+    r.lost = hap.lost;
+    r.low = hap.low;
+    r.mid = hap.mid;
+    r.high = hap.high;
+    r.clipped = hap.clipped;
+    r.in_peak = sat16(hap.in_peak);
+    r.out_peak_x100 = sat16((uint64_t) (hap.out_peak * 100.0f + 0.5f));
+    const uint32_t active = hap.samples - hap.silent;
+    r.mean_x100 = active ? sat16((uint64_t) (hap.sum / (float) active * 100.0f + 0.5f)) : 0;
+    r.round_loss_x100 = share_x100(hap.round_loss, hap.sum);
+    r.clip_loss_x100 = share_x100(hap.clip_loss, hap.sum);
+    hap = HapticsWindow{};
+    hap_window_start_us = now;
+
+    const uint16_t n = std::min<uint16_t>(sizeof(r), reqlen);
+    memcpy(buffer, &r, n);
+    return n;
 }
 
 void __not_in_flash_func(stats_spk_pcm_drop)() {

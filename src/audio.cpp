@@ -392,8 +392,12 @@ void __not_in_flash_func(audio_loop)() {
 
     // 4. 转换为int8并缓冲，满64字节即组包发送
     for (int i = 0; i < out_frames; i++) {
-        int val_l = static_cast<int>(out_buf[i * 2] * 127.0f * haptics_gain);
-        int val_r = static_cast<int>(out_buf[i * 2 + 1] * 127.0f * haptics_gain);
+        const float level_l = out_buf[i * 2] * 127.0f * haptics_gain;
+        const float level_r = out_buf[i * 2 + 1] * 127.0f * haptics_gain;
+        stats_haptic_level(level_l);
+        stats_haptic_level(level_r);
+        int val_l = static_cast<int>(level_l);
+        int val_r = static_cast<int>(level_r);
         haptic_buf[haptic_buf_pos++] = static_cast<int8_t>(clamp(val_l, -128, 127));
         haptic_buf[haptic_buf_pos++] = static_cast<int8_t>(clamp(val_r, -128, 127));
 

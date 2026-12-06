@@ -107,6 +107,31 @@ struct __attribute__((packed)) StatsAudioReport {
 };
 static_assert(sizeof(StatsAudioReport) <= 63, "must fit the 63-byte feature report");
 
+#define STATS_HAPTICS_REPORT_ID 0xFF
+#define STATS_HAPTICS_REPORT_VERSION 1
+
+// Payload of feature report 0xFF: how strong the haptics are, since the
+// previous read of this report. Levels are in 8-bit steps (127 is full scale)
+// of the 3 kHz samples sent to the controller, before they are rounded, so
+// they show what the conversion to 8 bits loses. Counts cover both channels.
+struct __attribute__((packed)) StatsHapticsReport {
+    uint8_t version;
+    uint16_t window_ms;
+    uint32_t samples;
+    uint32_t silent;          // exactly zero from the host
+    uint32_t lost;            // below one step: sent as zero
+    uint32_t low;             // 1 to 8 steps
+    uint32_t mid;             // 8 to 32 steps
+    uint32_t high;            // 32 to 128 steps
+    uint32_t clipped;         // over full scale, cut to 127
+    uint16_t in_peak;         // highest 16-bit sample on the haptics channels from USB
+    uint16_t out_peak_x100;   // highest level, in hundredths of a step
+    uint16_t mean_x100;       // average level of the samples that are not silent
+    uint16_t round_loss_x100; // share of the total level lost to rounding toward zero, 0.01 %
+    uint16_t clip_loss_x100;  // share lost to clipping, 0.01 %
+};
+static_assert(sizeof(StatsHapticsReport) <= 63, "must fit the 63-byte feature report");
+
 #if ENABLE_STATS
 
 #include "hardware/timer.h"
@@ -121,6 +146,7 @@ void stats_send_queued(bool queued, uint8_t level);
 void stats_sent(const uint8_t *packet, uint32_t queued_us, bool ok);
 void stats_usb_audio(const int16_t *samples, uint32_t frames, uint32_t channels);
 void stats_haptic_frame(bool dropped);
+void stats_haptic_level(float level);   // one 3 kHz sample, in 8-bit steps before rounding
 void stats_spk_pcm_drop();
 void stats_spk_frame(bool dropped);     // core 1
 void stats_blocking_wait(uint32_t us);
@@ -128,6 +154,7 @@ void stats_section_end(StatsSection section, uint32_t start_us);
 uint16_t stats_read(uint8_t *buffer, uint16_t reqlen);
 uint16_t stats_read_loop(uint8_t *buffer, uint16_t reqlen);
 uint16_t stats_read_audio(uint8_t *buffer, uint16_t reqlen);
+uint16_t stats_read_haptics(uint8_t *buffer, uint16_t reqlen);
 
 // Times one main loop section from construction to the end of its scope.
 class StatsSectionTimer {
@@ -154,6 +181,7 @@ static inline void stats_send_queued(bool, uint8_t) {}
 static inline void stats_sent(const uint8_t *, uint32_t, bool) {}
 static inline void stats_usb_audio(const int16_t *, uint32_t, uint32_t) {}
 static inline void stats_haptic_frame(bool) {}
+static inline void stats_haptic_level(float) {}
 static inline void stats_spk_pcm_drop() {}
 static inline void stats_spk_frame(bool) {}
 static inline void stats_blocking_wait(uint32_t) {}

@@ -34,9 +34,10 @@
 #define ENABLE_SERIAL 0
 #endif
 
-// Vendor feature reports 0xFC, 0xFD and 0xFE (63 bytes each): the
-// measurement counters, main loop timings and audio click probe, see
-// stats.h. Only the measurement build declares them.
+// Vendor feature reports 0xFC to 0xFF (63 bytes each): the measurement
+// counters, main loop timings, audio click probe and haptics levels, see
+// stats.h. Only the measurement build declares them. Usages 0x3D-0x3F and
+// 0x54 are unused by both controller descriptors.
 #if ENABLE_STATS
 #define STATS_FEATURE_DESC \
     0x85, 0xFC, /* Report ID (Measurement counters) */ \
@@ -50,8 +51,12 @@
     0x85, 0xFE, /* Report ID (Audio click probe) */ \
     0x09, 0x3F, /* Usage (Vendor 0x3F) */ \
     0x95, 0x3F, /* Report Count (63) */ \
+    0xB1, 0x02, /* Feature (Data,Var,Abs) */ \
+    0x85, 0xFF, /* Report ID (Haptics levels) */ \
+    0x09, 0x54, /* Usage (Vendor 0x54) */ \
+    0x95, 0x3F, /* Report Count (63) */ \
     0xB1, 0x02, /* Feature (Data,Var,Abs) */
-constexpr uint16_t STATS_FEATURE_DESC_LEN = 24;
+constexpr uint16_t STATS_FEATURE_DESC_LEN = 32;
 #else
 #define STATS_FEATURE_DESC
 constexpr uint16_t STATS_FEATURE_DESC_LEN = 0;

@@ -26,6 +26,7 @@
 #include "wake.h"
 #include "usb.h"
 #include "button_shortcut.h"
+#include "button_utils.h"
 #include "pico/util/queue.h"
 #include "pico/time.h"
 #include "pico/platform.h"
@@ -791,6 +792,26 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
     }
 }
 
+// True when the controller reports no user activity: sticks near centre,
+// triggers released, no button pressed and nothing touching the touchpad.
+// Motion is ignored on purpose, since a controller on a desk still drifts.
+static bool __not_in_flash_func(input_is_idle)(const USBGetStateData &input) {
+    const auto centred = [](uint8_t axis) { return axis >= 120 && axis <= 140; };
+    if (!centred(input.LeftStickX) || !centred(input.LeftStickY) ||
+        !centred(input.RightStickX) || !centred(input.RightStickY)) {
+        return false;
+    }
+    if (input.TriggerLeft != 0 || input.TriggerRight != 0) {
+        return false;
+    }
+    for (uint8_t button = 0; button < Disable; button++) {
+        if (button_is_pressed(input, button)) {
+            return false;
+        }
+    }
+    return input.Touch.Finger[0].NotTouching && input.Touch.Finger[1].NotTouching;
+}
+
 static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                                                       uint16_t size) {
     (void) channel;
@@ -802,17 +823,14 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
             bt_data_callback(INTERRUPT, packet, size);
 
             // 静默检测
-            // reads packet[2..12]: skip frames shorter than that
-            if (size < 13 || !(packet[2] & 1) || get_config().inactive_time == 0) {
+            // The input state starts at packet[3]; skip frames too short to hold it.
+            if (size < 3 + sizeof(USBGetStateData) || !(packet[2] & 1) ||
+                get_config().inactive_time == 0) {
                 return;
             }
-            if (packet[3] < 120 || packet[3] > 140 ||
-                packet[4] < 120 || packet[4] > 140 ||
-                packet[5] < 120 || packet[5] > 140 ||
-                packet[6] < 120 || packet[6] > 140 ||
-                packet[7] > 0 || packet[8] > 0 ||
-                packet[10] != 0x08 || packet[11] != 0x00 ||
-                packet[12] != 0x00) {
+            USBGetStateData input;
+            memcpy(&input, packet + 3, sizeof(input));
+            if (!input_is_idle(input)) {
                 inactive_time = get_absolute_time();
             } else if (absolute_time_diff_us(inactive_time, get_absolute_time()) >
                        static_cast<int64_t>(get_config().inactive_time) * 60 * 1000 * 1000) {

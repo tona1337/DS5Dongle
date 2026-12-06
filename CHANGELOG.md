@@ -1,0 +1,49 @@
+# Changelog
+
+Notable changes in this fork of [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Fixed
+
+- After a controller disconnects, the dongle reports a neutral controller to the host. It used to replay a captured
+  report claiming a plugged-in headset, a docked controller and an empty battery, which made the low-battery LED
+  blink for two seconds after every disconnect and could trigger dock sleep as soon as a docked controller
+  reconnected.
+- The LED no longer turns on when settings are changed with no controller connected.
+- While waiting for a controller, the dongle no longer rewrites the LED on every loop pass, which kept the radio
+  chip's bus busy.
+- The inactivity timeout counts touchpad use and every button as activity, so using only the touchpad (for example
+  as a mouse) no longer disconnects the controller.
+- A DualSense Edge advertising the generic "Wireless Controller" name is accepted.
+- An update from a config tool or web page built for another config version is ignored instead of resetting every
+  setting.
+- A stored config that fails its CRC check is reset to defaults instead of being used.
+- Malformed or short feature report replies from the controller can no longer be read past their end.
+- Function commands (update, save, reconnect) are only accepted on report 0xF6, so a write to another report id can
+  no longer save the config by accident.
+- The host command buffer copy is bounded by the buffer size.
+
+### Security
+
+- The controller's pairing key is no longer printed to the log.
+
+### Changed
+
+- Normal builds no longer send log output to the UART pins: each message could stall the main loop, and with it
+  Bluetooth and audio, for milliseconds. Build with `-DENABLE_UART_STDIO=ON` to restore it.
+- `tools/build-windows.ps1` builds this fork by default when run on its own.
+
+### Removed
+
+- Unused code: commented-out test programs and experiments, unused functions and declarations, and the
+  `<iostream>` include that every source file pulled in.
+
+### Build and CI
+
+- The host tests run on every push.
+- Branch builds run with read-only repository access; only the release upload job can write.
+- GitHub Actions are pinned to commit SHAs, and Dependabot proposes updates.
+- The project's own sources build with `-Wall -Wextra`, and CI fails on any warning in them
+  (`-DDS5_WARNINGS_AS_ERRORS=ON`).

@@ -28,6 +28,7 @@
 #include "config.h"
 #include "cmd.h"
 #include "status_gpio.h"
+#include "stats.h"
 #include "pico/time.h"
 #if ENABLE_BATT_LED
 #include "battery_led.h"
@@ -55,7 +56,10 @@ void __not_in_flash_func(interrupt_loop)() {
         USBGetStateData report = interrupt_in_data;
         touchpad_mouse_filter_report(report);
         button_remap_apply(report);
-        if (!tud_hid_report(0x01, &report, sizeof(report))) {
+        if (tud_hid_report(0x01, &report, sizeof(report))) {
+            stats_usb_input_queued();
+        } else {
+            stats_usb_input_failed();
             printf("[USBHID] tud_hid_report error\n");
         }
         return;
@@ -74,10 +78,13 @@ void __not_in_flash_func(interrupt_loop)() {
     if (should_send) {
         touchpad_mouse_filter_report(report);
         button_remap_apply(report);
-        if (!tud_hid_report(0x01, &report, sizeof(report))) {
+        if (tud_hid_report(0x01, &report, sizeof(report))) {
+            stats_usb_input_queued();
+        } else {
+            stats_usb_input_failed();
             printf("[USBHID] tud_hid_report error\n");
 
-            // If the report failed to queue, restore the dirty flag 
+            // If the report failed to queue, restore the dirty flag
             // so we try again on the next loop iteration.
             report_dirty = true;
         }
@@ -100,6 +107,7 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
         if (len < 3 + sizeof(interrupt_in_data)) {
             return;
         }
+        stats_bt_input();
         if ((data[56] & 1) != interrupt_in_data.PluggedHeadphones) {
             set_headset(data[56] & 1);
         }
@@ -221,6 +229,12 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     (void) buffer;
     (void) reqlen;
 
+#if ENABLE_STATS
+    if (report_id == STATS_REPORT_ID && report_type == HID_REPORT_TYPE_FEATURE) {
+        return stats_read(buffer, reqlen);
+    }
+#endif
+
     if (is_pico_cmd(report_id)) {
         return pico_cmd_get(report_id, buffer, reqlen);
     }
@@ -269,6 +283,7 @@ static void forward_output_report(uint8_t const *data, uint16_t len) {
     if (len == 0) {
         return;
     }
+    stats_usb_output();
     uint8_t outputData[78]{};
     outputData[0] = 0x31;
     outputData[1] = reportSeqCounter << 4;
@@ -457,6 +472,7 @@ int main() {
 #endif
 
     while (1) {
+        stats_loop_tick();
 #if !ENABLE_SERIAL
         watchdog_update();
 #endif

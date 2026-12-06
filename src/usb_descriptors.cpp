@@ -34,6 +34,22 @@
 #define ENABLE_SERIAL 0
 #endif
 
+// Vendor feature report 0xFC (63 bytes): the measurement counters, see
+// stats.h. Only the measurement build declares it.
+#if ENABLE_STATS
+#define STATS_FEATURE_DESC \
+    0x85, 0xFC, /* Report ID (Measurement counters) */ \
+    0x09, 0x3D, /* Usage (Vendor 0x3D) */ \
+    0x95, 0x3F, /* Report Count (63) */ \
+    0xB1, 0x02, /* Feature (Data,Var,Abs) */
+constexpr uint16_t STATS_FEATURE_DESC_LEN = 8;
+#else
+#define STATS_FEATURE_DESC
+constexpr uint16_t STATS_FEATURE_DESC_LEN = 0;
+#endif
+constexpr uint16_t DS_REPORT_DESC_LEN = 337 + STATS_FEATURE_DESC_LEN;
+constexpr uint16_t DSE_REPORT_DESC_LEN = 453 + STATS_FEATURE_DESC_LEN;
+
 bool ds_mode() {
     if (get_config().controller_mode == 2) {
         return !is_dse;
@@ -406,8 +422,9 @@ uint8_t descriptor_configuration[] = {
     0x00, // bCountryCode: Not localized
     0x01, // bNumDescriptors: 1 report descriptor
     0x22, // bDescriptorType: Report
-    0x51, 0x01, // wDescriptorLength: 337 (0x0151) DS
-    // 0xC5, 0x01, // wDescriptorLength: 453 (0x01C5) DSE
+    // wDescriptorLength: DS by default, switched to DSE in
+    // tud_descriptor_configuration_cb()
+    (uint8_t) (DS_REPORT_DESC_LEN & 0xFF), (uint8_t) (DS_REPORT_DESC_LEN >> 8),
 
     // Endpoint Descriptor (HID IN: EP4)
     0x07, // bLength
@@ -538,11 +555,9 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
     constexpr auto offset = CONFIG_DESC_LEN_BASE;
     descriptor_configuration[offset - 1] = bInterval;
     descriptor_configuration[offset - 8] = bInterval;
-    if (ds_mode()) {
-        descriptor_configuration[offset - 16] = 0x51;
-    }else {
-        descriptor_configuration[offset - 16] = 0xC5;
-    }
+    const uint16_t report_desc_len = ds_mode() ? DS_REPORT_DESC_LEN : DSE_REPORT_DESC_LEN;
+    descriptor_configuration[offset - 16] = (uint8_t) (report_desc_len & 0xFF);
+    descriptor_configuration[offset - 15] = (uint8_t) (report_desc_len >> 8);
 
 #ifdef ENABLE_WAKE_HID
     // Advertise REMOTE_WAKEUP only when wake is on. Include the keyboard interface when
@@ -750,10 +765,11 @@ uint8_t const desc_hid_report_ds[] = {
     0x09, 0x3C, //   Usage (Vendor 0x3C)
     0x95, 0x3F, //   Report Count (63)
     0xB1, 0x02, //   Feature (Data,Var,Abs,No Wrap,Linear,Preferred State,No Null Position,Non-volatile)
+    STATS_FEATURE_DESC
     0xC0, // End Collection
-    // 337 bytes
+    // 337 bytes, plus the measurement report in that build
 };
-static_assert(sizeof(desc_hid_report_ds) == 337);
+static_assert(sizeof(desc_hid_report_ds) == DS_REPORT_DESC_LEN);
 
 uint8_t const desc_hid_report_dse[] = {
     0x05, 0x01, // Usage Page (Generic Desktop Ctrls)
@@ -979,10 +995,11 @@ uint8_t const desc_hid_report_dse[] = {
     0x09, 0x3C, //   Usage (Vendor 0x3C)
     0x95, 0x3F, //   Report Count (63)
     0xB1, 0x02, //   Feature (Data,Var,Abs,No Wrap,Linear,Preferred State,No Null Position,Non-volatile)
+    STATS_FEATURE_DESC
     0xC0, // End Collection
-    // 453 bytes
+    // 453 bytes, plus the measurement report in that build
 };
-static_assert(sizeof(desc_hid_report_dse) == 453);
+static_assert(sizeof(desc_hid_report_dse) == DSE_REPORT_DESC_LEN);
 
 #ifdef ENABLE_WAKE_HID
 // 45-byte boot-keyboard report descriptor (modifier byte + reserved + 6 keycodes,

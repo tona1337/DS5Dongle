@@ -63,6 +63,13 @@ if(ENABLE_DEBUG)
 else()
     set(ENABLE_DEBUG_VALUE 0)
 endif ()
+# Measurement build: timing and queue counters, read with tools/stats.py.
+option(ENABLE_STATS "Record latency and queue statistics (read with tools/stats.py)" OFF)
+if (ENABLE_STATS)
+        set(ENABLE_STATS_VALUE 1)
+else ()
+        set(ENABLE_STATS_VALUE 0)
+endif ()
 option(ENABLE_BATT_LED "Blink Pico LED when DualSense battery is low (<=10%)" ON)
 if (ENABLE_BATT_LED)
         set(ENABLE_BATT_LED_VALUE 1)
@@ -132,6 +139,10 @@ endif ()
 
 if (ENABLE_BATT_LED)
         target_sources(ds5-bridge PRIVATE src/battery_led.cpp)
+endif ()
+
+if (ENABLE_STATS)
+        target_sources(ds5-bridge PRIVATE src/stats.cpp)
 endif ()
 
 # Cockos WDLResampler
@@ -300,6 +311,7 @@ target_compile_definitions(ds5-bridge PRIVATE
         PICO_FLASH_ASSUME_CORE1_SAFE=0
         WDL_RESAMPLE_TYPE=float
         ENABLE_DEBUG=${ENABLE_DEBUG_VALUE}
+        ENABLE_STATS=${ENABLE_STATS_VALUE}
         ENABLE_REBOOT_BOOTSEL=${ENABLE_REBOOT_BOOTSEL_VALUE}
         CYW43_PIO_CLOCK_DIV_INT=${CYW43_PIO_CLOCK_DIV_VALUE}
         PICO_STDIO_USB_USE_DEFAULT_DESCRIPTORS=0
@@ -340,6 +352,7 @@ set(DS5_PROJECT_SOURCES
         src/elastic.cpp
         src/main.cpp
         src/ram_mem.c
+        src/stats.cpp
         src/status_gpio.cpp
         src/touchpad_mouse.cpp
         src/usb.cpp

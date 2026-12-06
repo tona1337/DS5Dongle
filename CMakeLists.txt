@@ -335,6 +335,34 @@ target_sources(ds5-bridge PRIVATE
         src/touchpad_mouse.cpp
 )
 
+# Extra warnings for this project's own sources only. Adding them to the target
+# would also apply them to the Pico SDK, BTstack and TinyUSB sources that are
+# compiled into it, burying our warnings under theirs.
+set(DS5_PROJECT_SOURCES
+        src/audio.cpp
+        src/battery_led.cpp
+        src/bt.cpp
+        src/button_functions.cpp
+        src/button_remap.cpp
+        src/button_shortcut.cpp
+        src/button_utils.cpp
+        src/cmd.cpp
+        src/config.cpp
+        src/debug.cpp
+        src/elastic.cpp
+        src/main.cpp
+        src/ram_mem.c
+        src/status_gpio.cpp
+        src/touchpad_mouse.cpp
+        src/usb.cpp
+        src/usb_descriptors.cpp
+        src/wake.cpp
+)
+# -Wmissing-field-initializers is off because partial designated initializers
+# (SetStateData state{.AllowLedColor = 1, ...}) are the intended style here.
+set_property(SOURCE ${DS5_PROJECT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+        -Wall -Wextra -Wno-missing-field-initializers)
+
 option(WAKE_DEBUG "Print wake-FSM transitions to UART (developer use)" OFF)
 if(WAKE_DEBUG)
     target_compile_definitions(ds5-bridge PRIVATE

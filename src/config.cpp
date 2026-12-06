@@ -303,11 +303,9 @@ void set_config(const uint8_t *new_config, const uint16_t len) {
         gpio_on_disconnect();
     }
 
-    if (config.body.disable_pico_led) {
-        cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, false);
-    }else {
-        cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, true);
-    }
+    // The steady LED means "controller connected"; with none connected the
+    // inquiry blink in bt.cpp owns the LED.
+    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, controller_connected && !config.body.disable_pico_led);
     SetStateData state{};
     if (config.body.trigger_reduce > 0) {
         state.AllowMotorPowerLevel = 1;

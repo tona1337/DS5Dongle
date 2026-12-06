@@ -49,8 +49,8 @@ down; key repeat is handled by the host, as with a physical keyboard.
 The order in the configuration assigns roles: `L1+R1` and `R1+L1` are different.
 At least one modifier and one regular key are required. Single-button triggers,
 double taps, media actions and firmware actions are not supported by this mode.
-In the web editor, select **Hold chord to press** (组合键跟随) and turn on
-**Keep modifiers held** (保持修饰键). The editor labels the A/B roles next to their
+In the web editor, select **Hold chord to press** and turn on
+**Keep modifiers held**. The editor labels the A/B roles next to their
 selectors. Controller capture requires two buttons; an
 incomplete capture leaves the configuration unchanged.
 

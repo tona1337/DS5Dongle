@@ -56,7 +56,9 @@ static void l2cap_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t 
 static btstack_packet_callback_registration_t hci_event_callback_registration, l2cap_event_callback_registration;
 static bd_addr_t current_device_addr;
 static bool device_found = false;
-static bool new_pair = false; // 只有新匹配的设备才用创建channel，自动重连走的是service
+// Only a newly paired controller needs the dongle to create the HID channels;
+// a reconnecting one opens them itself through the registered services.
+static bool new_pair = false;
 // Start a search once the current link is down (BOOTSEL click while connected,
 // or a pairing that failed to authenticate).
 static bool search_after_disconnect = false;
@@ -112,7 +114,7 @@ struct send_element {
     uint32_t queued_us; // time_us_32() when queued, for the measurement build
 };
 
-absolute_time_t inactive_time = 0; // 手柄长时间静默
+absolute_time_t inactive_time = 0; // last controller activity, for the inactivity timeout
 
 void bt_register_data_callback(bt_data_callback_t callback) {
     bt_data_callback = callback;
@@ -161,7 +163,7 @@ void bt_get_signal_strength(int8_t *rssi) {
 void bt_l2cap_init() {
     l2cap_event_callback_registration.callback = &l2cap_packet_handler;
     l2cap_add_event_handler(&l2cap_event_callback_registration);
-    // 修复重连后自动断开的关键点
+    // Key to the fix for controllers disconnecting right after reconnecting.
     sdp_init();
     l2cap_register_service(l2cap_packet_handler, PSM_HID_CONTROL, MTU_CONTROL, LEVEL_2);
     l2cap_register_service(l2cap_packet_handler, PSM_HID_INTERRUPT, MTU_INTERRUPT, LEVEL_2);
@@ -729,7 +731,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             bd_addr_t addr;
             hci_event_connection_request_get_bd_addr(packet, addr);
             const uint32_t cod = hci_event_connection_request_get_class_of_device(packet);
-            // 这个是按 PS 键重连的时候才会触发
+            // Only happens when a paired controller reconnects with PS.
             printf("[HCI] Incoming ACL request from %s cod=0x%06x\n", bd_addr_to_str(addr), (unsigned int) cod);
             if (bt_blacklist_contains(addr)) {
                 printf("[HCI] Rejecting connection from %s (MAC is on persistent blacklist; re-pair via PS+Share)\n",
@@ -739,8 +741,9 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             }
             if ((cod & 0x000F00) == 0x000500) {
                 bd_addr_copy(current_device_addr, addr);
-                // 这里的 stop 触发条件是：刚开机时，pico 处于 inquiry 模式，然后 DS5 通过 PS 键重连
-                // 如果在连接上以后没有停止 inquiry，会导致回报率很低
+                // Stop a running search (inquiry) when a DS5 reconnects with PS
+                // during it; an inquiry left running after the connection makes
+                // the report rate very low.
                 gap_inquiry_stop();
                 hci_send_cmd(&hci_accept_connection_request, addr, 0x01);
             }
@@ -846,7 +849,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
         if (channel == hid_interrupt_cid) {
             bt_data_callback(INTERRUPT, packet, size);
 
-            // 静默检测
+            // Inactivity detection.
             // The input state starts at packet[3]; skip frames too short to hold it.
             if (size < 3 + sizeof(USBGetStateData) || !(packet[2] & 1) ||
                 get_config().inactive_time == 0) {

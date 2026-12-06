@@ -19,16 +19,16 @@
 #include "pico/flash.h"
 
 constexpr uint32_t CONFIG_MAGIC = 0x66ccff00;
-constexpr uint16_t CONFIG_VERSION = 5; // 如果想要强制重置配置，再更新 CONFIG_VERSION。
+constexpr uint16_t CONFIG_VERSION = 5; // bump only to force every stored config back to defaults
 constexpr uint32_t CONFIG_FLASH_OFFSET = PICO_FLASH_BANK_STORAGE_OFFSET - FLASH_SECTOR_SIZE;
 static ConfigStorage storage{};
 static Config &config = storage.config;
 bool is_dse = false;
 
-// 编译期保护
-// 判断完整配置存储结构是否能放进 flash 256 bytes
+// Compile-time checks:
+// the whole config storage must fit in one 256-byte flash page,
 static_assert(sizeof(ConfigStorage) <= FLASH_PAGE_SIZE);
-// 配置区起始地址必须按 flash sector 对齐。
+// and the config area must start on a flash sector boundary.
 static_assert(CONFIG_FLASH_OFFSET % FLASH_SECTOR_SIZE == 0);
 
 static uint32_t calc_config_crc(const ConfigStorage &con) {
@@ -46,7 +46,7 @@ static bool load_old_config() {
     memcpy(&magic_header, old_addr, sizeof(uint32_t));
     if (magic_header == CONFIG_MAGIC) {
         printf("[Config] Trying load old sector config\n");
-        memset(&storage, 0xFF, sizeof(storage)); // 先进行 0xFF 填充，确保后续缺项能够正常初始化
+        memset(&storage, 0xFF, sizeof(storage)); // 0xFF first, so fields the old config lacks get their defaults
         memcpy(&storage, old_addr, sizeof(storage));
         printf("[Config] Old Config loaded\n");
         return true;

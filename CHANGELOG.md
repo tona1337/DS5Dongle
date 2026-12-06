@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A measurement build (`-DENABLE_STATS=ON`) and `tools/stats.py`, which show input and output delays, Bluetooth queue
   levels, dropped haptics frames, the audio rate and main loop stalls while you play. Normal builds are unchanged.
+- `tools/audio_latency.py`, which measures how long Windows takes to deliver haptics audio to the dongle (needs the
+  measurement build), and `tools/speaker_loopback.py`, which compares `audio_buffer_length` values through the
+  controller speaker and microphone.
 
 ### Fixed
 
@@ -40,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pass, and new installs default to the real-time polling mode instead of 500 Hz. Measured in a game, the average
   delay from the dongle to the PC is 0.9 ms in real-time mode, against 1.3 ms at 1000 Hz and 4.5 ms at 250 Hz.
   Existing settings keep their polling mode.
+- New installs default to an `audio_buffer_length` of 32 instead of 48, which plays the controller speaker about
+  25 ms sooner without crackle in either packet mode. Existing settings keep their value.
 
 - Normal builds no longer send log output to the UART pins: each message could stall the main loop, and with it
   Bluetooth and audio, for milliseconds. Build with `-DENABLE_UART_STDIO=ON` to restore it.

@@ -104,7 +104,10 @@ void config_valid() {
         printf("[Config] polling_rate_mode is invalid\n");
     }
     if (body->audio_buffer_length < 16 || body->audio_buffer_length > 128) {
-        body->audio_buffer_length = 48;
+        // The controller's playback buffer. 32 plays the speaker about 25 ms
+        // sooner than 48 or 64 without crackle in either packet mode; 16
+        // crackles in games.
+        body->audio_buffer_length = 32;
         printf("[Config] audio_buffer_length is invalid\n");
     }
     if (body->controller_mode > 2) {

@@ -27,6 +27,7 @@
 #include "usb.h"
 #include "button_shortcut.h"
 #include "button_utils.h"
+#include "stats.h"
 #include "pico/util/queue.h"
 #include "pico/time.h"
 #include "pico/platform.h"
@@ -98,6 +99,7 @@ queue_t send_fifo;
 struct send_element {
     uint8_t data[672];
     size_t len;
+    uint32_t queued_us; // time_us_32() when queued, for the measurement build
 };
 
 absolute_time_t inactive_time = 0; // 手柄长时间静默
@@ -957,6 +959,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
             send_element send_packet{};
             if (queue_try_remove(&send_fifo, &send_packet)) {
                 const uint8_t status = l2cap_send(hid_interrupt_cid, send_packet.data, send_packet.len);
+                stats_sent(send_packet.data, send_packet.queued_us, status == 0);
                 if (status != 0) {
                     printf("[L2CAP] L2CAP Send Error, Status: 0x%02X\n", status);
                 }
@@ -976,17 +979,21 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
 static bool control_send_wait(const uint8_t *data, uint16_t len, uint16_t timeout_ms) {
     if (hid_control_cid == 0) return false;
 
+    const uint32_t start_us = time_us_32();
     const absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
+    bool sent = false;
     do {
         if (l2cap_can_send_packet_now(hid_control_cid) &&
             l2cap_send(hid_control_cid, const_cast<uint8_t *>(data), len) == 0) {
-            return true;
+            sent = true;
+            break;
         }
         cyw43_arch_poll();
         tight_loop_contents();
     } while (!time_reached(deadline));
 
-    return false;
+    stats_blocking_wait(time_us_32() - start_us);
+    return sent;
 }
 
 void __not_in_flash_func(bt_write)(const uint8_t *data, const uint16_t len) {
@@ -996,8 +1003,11 @@ void __not_in_flash_func(bt_write)(const uint8_t *data, const uint16_t len) {
     packet.data[0] = 0xA2;
     memcpy(packet.data + 1, data, len);
     fill_output_report_checksum(packet.data + 1, len);
+    packet.queued_us = time_us_32();
 
-    if (!queue_try_add(&send_fifo, &packet)) {
+    const bool queued = queue_try_add(&send_fifo, &packet);
+    stats_send_queued(queued, (uint8_t) queue_get_level(&send_fifo));
+    if (!queued) {
         printf("[L2CAP bt_write] Error: Failed to add packet to send FIFO\n");
         return;
     }
@@ -1048,6 +1058,7 @@ vector<uint8_t> get_feature_data_live(uint8_t reportId, uint16_t timeout_ms) {
     // matching 0xA3 response shows up. This is the rendezvous that turns the
     // asynchronous BT reply into the synchronous USB control-transfer answer:
     // TinyUSB is still waiting in tud_hid_get_report_cb() while we pump.
+    const uint32_t start_us = time_us_32();
     const absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
     uint8_t get_feature[] = {0x43, reportId};
     bool sent = false;
@@ -1072,6 +1083,7 @@ vector<uint8_t> get_feature_data_live(uint8_t reportId, uint16_t timeout_ms) {
         }
         tight_loop_contents();
     }
+    stats_blocking_wait(time_us_32() - start_us);
 
     it = feature_data.find(reportId);
     return it != feature_data.end() ? it->second : cached;

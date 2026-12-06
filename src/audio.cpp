@@ -25,6 +25,7 @@
 #include "pico/util/queue.h"
 #include "config.h"
 #include "elastic.h"
+#include "stats.h"
 #include "pico/time.h"
 
 #define INPUT_CHANNELS    4
@@ -341,6 +342,7 @@ void __not_in_flash_func(audio_loop)() {
     if (frames == 0) {
         return;
     }
+    stats_usb_audio(frames);
 
 #if !DISABLE_SPEAKER_PROC
     static float audio_buf[512 * 2];
@@ -367,6 +369,7 @@ void __not_in_flash_func(audio_loop)() {
                 memcpy(element.data, audio_buf, 512 * 2 * 4);
                 if (queue_is_full(&audio_fifo)) {
                     queue_try_remove(&audio_fifo, NULL);
+                    stats_spk_pcm_drop();
                 }
                 if (!queue_try_add(&audio_fifo, &element)) {
                     printf("[Audio] Warning: audio_fifo add failed\n");
@@ -399,9 +402,11 @@ void __not_in_flash_func(audio_loop)() {
         }
         static haptics_element element{};
         memcpy(element.data, haptic_buf,SAMPLE_SIZE);
-        if (queue_is_full(&haptics_fifo)) {
+        const bool haptics_full = queue_is_full(&haptics_fifo);
+        if (haptics_full) {
             queue_try_remove(&haptics_fifo, NULL);
         }
+        stats_haptic_frame(haptics_full);
         if (!queue_try_add(&haptics_fifo, &element)) {
             printf("[Audio] Warning: haptics_fifo add failed\n");
         }
@@ -483,9 +488,11 @@ static void __not_in_flash_func(speaker_proc)() {
     if (encoded_len < (int) sizeof(spk_ele.data)) {
         memset(spk_ele.data + encoded_len, 0, sizeof(spk_ele.data) - encoded_len);
     }
-    if (queue_is_full(&audio_spk_fifo)) {
+    const bool spk_full = queue_is_full(&audio_spk_fifo);
+    if (spk_full) {
         queue_try_remove(&audio_spk_fifo, NULL);
     }
+    stats_spk_frame(spk_full);
     if (!queue_try_add(&audio_spk_fifo, &spk_ele)) {
         printf("[Audio] Warning: audio_spk_fifo add failed\n");
     }

@@ -285,16 +285,23 @@ void set_shortcut(const uint8_t *new_shortcuts, const uint16_t len) {
 }
 
 void set_config(const uint8_t *new_config, const uint16_t len) {
+    // The first byte is the layout version the host built the body for. A
+    // host written for another layout would put values in the wrong fields,
+    // and copying its version byte made config_valid() reset every setting.
+    // Ignore such an update instead; the host's read-back shows it did not apply.
+    if (len < 1 || new_config[0] != CONFIG_VERSION) {
+        printf("[Config] Ignoring update for config version %u (firmware uses %u)\n",
+               len < 1 ? 0u : new_config[0], CONFIG_VERSION);
+        return;
+    }
+
     const bool controller_connected = bt_is_connected();
     gpio_on_disconnect();
 
-    const uint8_t prev_sleep_on_dock = config.body.sleep_on_dock;
+    // A short update (e.g. from an older tool) only replaces the fields it
+    // carries; the rest keep their current values.
     const auto copy_len = len < sizeof(Config_body) ? len : sizeof(Config_body);
     memcpy(&config.body, new_config, copy_len);
-    // If set from legacy tool/web UI (which only sends 24 bytes), preserve sleep_on_dock
-    if (len <= 24) {
-        config.body.sleep_on_dock = prev_sleep_on_dock;
-    }
     config_valid();
 
     if (controller_connected && config.body.status_gpio_mode != STATUS_GPIO_MODE_BUTTON) {

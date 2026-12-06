@@ -10,7 +10,6 @@
 #include "usb.h"
 #include "wake.h"
 #include "audio.h"
-#include "stats.h"
 #include "pico/time.h"
 #include "hardware/watchdog.h"
 
@@ -236,15 +235,6 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
     (void) rhport;
 
     return audio10_set_req_entity(p_request, buf);
-}
-
-void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *report, uint16_t len) {
-    (void) report;
-    (void) len;
-    // Instance 0 is the gamepad: the host has now read the input report.
-    if (instance == 0 && !usb_keyboard_only) {
-        stats_usb_input_complete();
-    }
 }
 
 #ifndef ENABLE_WAKE_HID

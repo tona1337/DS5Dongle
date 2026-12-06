@@ -364,6 +364,12 @@ set(DS5_PROJECT_SOURCES
 # (SetStateData state{.AllowLedColor = 1, ...}) are the intended style here.
 set_property(SOURCE ${DS5_PROJECT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
         -Wall -Wextra -Wno-missing-field-initializers)
+# CI turns warnings into errors so new ones cannot land unnoticed. Off by
+# default so a local build with a different compiler version still succeeds.
+option(DS5_WARNINGS_AS_ERRORS "Treat warnings in the project's own sources as errors" OFF)
+if (DS5_WARNINGS_AS_ERRORS)
+        set_property(SOURCE ${DS5_PROJECT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -Werror)
+endif ()
 
 option(WAKE_DEBUG "Print wake-FSM transitions to UART (developer use)" OFF)
 if(WAKE_DEBUG)

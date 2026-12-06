@@ -51,7 +51,9 @@ extern uint8_t reportSeqCounter;
 extern uint8_t packetCounter;
 static bool plug_headset = false;
 static bool mic_active = false; // host has opened the mic IN interface (alt != 0)
+#if !DISABLE_SPEAKER_PROC
 alignas(8) static uint32_t audio_core1_stack[7000];
+#endif
 queue_t audio_fifo; // raw pcm data
 queue_t mic_fifo;
 queue_t mic_decode_fifo;
@@ -147,6 +149,8 @@ static void __not_in_flash_func(audio_send_single)(const uint8_t *haptics, const
         pkt[78] = SPEAKER_OPUS_SIZE;
         memcpy(pkt + 79, speaker, SPEAKER_OPUS_SIZE);
     }
+#else
+    (void) speaker;
 #endif
     bt_write(pkt, sizeof(pkt));
 }
@@ -189,6 +193,8 @@ static void __not_in_flash_func(audio_send_double)(const uint8_t *haptics, const
         pkt[141] = SPEAKER_OPUS_SIZE;
         memcpy(pkt + 142, speaker, 2 * SPEAKER_OPUS_SIZE);
     }
+#else
+    (void) speaker;
 #endif
     bt_write(pkt, sizeof(pkt));
 }
@@ -272,7 +278,9 @@ void __not_in_flash_func(audio_bt_task)() {
 void __not_in_flash_func(audio_loop)() {
     const Config_body &cfg = get_config();
     const bool mic_enabled = mic_active && cfg.mic_select != 3;
+#if !DISABLE_SPEAKER_PROC
     const bool speaker_enabled = cfg.speaker_select != 3;
+#endif
 
     // Mic: one 1 ms slice per millisecond of the dongle clock, which the
     // controller's mic follows. Refilling the IN FIFO whenever it has room
@@ -336,8 +344,10 @@ void __not_in_flash_func(audio_loop)() {
         return;
     }
 
+#if !DISABLE_SPEAKER_PROC
     static float audio_buf[512 * 2];
     static uint audio_buf_pos = 0;
+#endif
     WDL_ResampleSample *in_buf;
     int nframes = resampler.ResamplePrepare(frames, OUTPUT_CHANNELS, &in_buf);
 

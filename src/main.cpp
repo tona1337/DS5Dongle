@@ -40,7 +40,8 @@ bool spk_active = false;
 
 USBGetStateData interrupt_in_data{};
 
-bool report_dirty = false;
+// interrupt_in_data holds controller data the host has not been sent yet.
+static bool report_dirty = false;
 
 // Dock detection: the controller must report dock contact for 2 s in a row
 // before sleep / disconnect fires. Reset on every disconnect so a reconnect
@@ -48,46 +49,42 @@ bool report_dirty = false;
 static bool dock_latched = false;
 static uint64_t dock_start_us = 0;
 
-void __not_in_flash_func(interrupt_loop)() {
+// Hands the controller state to the gamepad IN endpoint when it is free.
+//
+// New controller data (report_dirty) goes out as soon as possible: this is
+// called when a report arrives over Bluetooth, when the host has read the
+// previous one, and once per main loop pass as a fallback. Waiting for the
+// next loop pass instead would add up to a whole pass, which is longest while
+// game audio is being processed.
+//
+// The fixed polling modes (0-2) also repeat the last state whenever the
+// endpoint is idle, as a wired controller does; `allow_repeat` limits that to
+// the main loop. Real-time mode (3) sends each controller report once.
+static void __not_in_flash_func(send_input_report)(bool allow_repeat) {
     if (usb_keyboard_only || usb_reconfiguring || !tud_hid_ready()) return;
+    if (!report_dirty && !(allow_repeat && get_config().polling_rate_mode != 3)) return;
 
-    // TODO: Refactor for better code reuse
-    if (get_config().polling_rate_mode != 3) {
-        USBGetStateData report = interrupt_in_data;
-        touchpad_mouse_filter_report(report);
-        button_remap_apply(report);
-        if (tud_hid_report(0x01, &report, sizeof(report))) {
-            stats_usb_input_queued();
-        } else {
-            stats_usb_input_failed();
-            printf("[USBHID] tud_hid_report error\n");
-        }
-        return;
-    }
-
-    bool should_send = false;
-    USBGetStateData report{};
-
-    if (report_dirty) {
-        report = interrupt_in_data;
+    USBGetStateData report = interrupt_in_data;
+    touchpad_mouse_filter_report(report);
+    button_remap_apply(report);
+    if (tud_hid_report(0x01, &report, sizeof(report))) {
         report_dirty = false;
-        should_send = true;
+        stats_usb_input_queued();
+    } else {
+        // report_dirty stays set, so the next call retries.
+        stats_usb_input_failed();
+        printf("[USBHID] tud_hid_report error\n");
     }
+}
 
-    // Only send to TinyUSB if we actually grabbed fresh data
-    if (should_send) {
-        touchpad_mouse_filter_report(report);
-        button_remap_apply(report);
-        if (tud_hid_report(0x01, &report, sizeof(report))) {
-            stats_usb_input_queued();
-        } else {
-            stats_usb_input_failed();
-            printf("[USBHID] tud_hid_report error\n");
-
-            // If the report failed to queue, restore the dirty flag
-            // so we try again on the next loop iteration.
-            report_dirty = true;
-        }
+// Invoked by TinyUSB once the host has read a report. For the gamepad
+// (instance 0) this is the earliest moment the next report can be queued.
+void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *report, uint16_t len) {
+    (void) report;
+    (void) len;
+    if (instance == 0 && !usb_keyboard_only) {
+        stats_usb_input_complete();
+        send_input_report(false);
     }
 }
 
@@ -161,14 +158,8 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
             touchpad_mouse_tick(interrupt_in_data);
         }
 
-        if (get_config().polling_rate_mode != 3) {
-#if ENABLE_BATT_LED
-            battery_led_note_report();
-#endif
-            return;
-        }
-
         report_dirty = true;
+        send_input_report(false);
 #if ENABLE_BATT_LED
         battery_led_note_report();
 #endif
@@ -206,6 +197,7 @@ static void on_bt_disconnect() {
         touchpad_mouse_tick(interrupt_in_data);
     }
     report_dirty = true;
+    send_input_report(false);
 }
 
 // Invoked when received GET_REPORT control request
@@ -485,7 +477,7 @@ int main() {
 #if ENABLE_DEBUG
         debug_log_core1_stack_usage();
 #endif
-        interrupt_loop();
+        send_input_report(true);
 #if ENABLE_BATT_LED
         battery_led_tick();
 #endif

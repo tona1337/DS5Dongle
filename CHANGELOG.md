@@ -47,6 +47,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Existing settings keep their polling mode.
 - New installs default to an `audio_buffer_length` of 32 instead of 48, which plays the controller speaker about
   25 ms sooner without crackle in either packet mode. Existing settings keep their value.
+- The dongle only searches for controllers to pair after a BOOTSEL click, no longer for about 38 seconds after every
+  power-up or after a failed reconnect. Paired controllers still reconnect with PS at any time. A pairing started with
+  BOOTSEL that fails still searches again.
+- A BOOTSEL click while a controller is connected now disconnects it and starts a search, instead of only
+  disconnecting. Pressing PS on another paired controller during the search still switches to it.
 - New installs default to single packet mode, which gets haptics and speaker audio to the controller about 10.7 ms
   sooner. Measured in a game, no haptics frames were dropped. Existing settings keep their value.
 

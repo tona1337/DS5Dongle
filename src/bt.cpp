@@ -57,6 +57,9 @@ static btstack_packet_callback_registration_t hci_event_callback_registration, l
 static bd_addr_t current_device_addr;
 static bool device_found = false;
 static bool new_pair = false; // 只有新匹配的设备才用创建channel，自动重连走的是service
+// Start a search once the current link is down (BOOTSEL click while connected,
+// or a pairing that failed to authenticate).
+static bool search_after_disconnect = false;
 static bool candidate_requires_sdp = false;
 static struct {
     uint16_t vendor_id;
@@ -279,17 +282,23 @@ void bt_blacklist_persist_if_dirty() {
     bt_blacklist_persist();
 }
 
-// BOOTSEL click action: trigger a fresh inquiry to pair another controller.
-// If currently connected, disconnect (which triggers inquiry restart via the
-// disconnect handler) - link key is preserved so the disconnected controller
-// can still reconnect later.
+// Search for a controller in pairing mode for 30 x 1.28 s (about 38 s). A
+// paired controller pressing PS still connects meanwhile, which ends the search.
+static void bt_start_search() {
+    gap_inquiry_start(30);
+    bt_inquiring = true;
+}
+
+// BOOTSEL click action: search for a controller to pair. A connected
+// controller is disconnected first (its link key is kept, so it can reconnect
+// later) and the search starts once the link is down.
 void bt_bootsel_click_action() {
-    printf("[BT] BOOTSEL click - fresh inquiry\n");
+    printf("[BT] BOOTSEL click - search for a controller\n");
     if (hid_interrupt_cid != 0) {
+        search_after_disconnect = true;
         bt_disconnect();
-    } else {
-        gap_inquiry_start(30);
-        bt_inquiring = true;
+    } else if (!bt_inquiring) {
+        bt_start_search();
     }
 }
 
@@ -472,10 +481,11 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             if (state == HCI_STATE_WORKING) {
                 gap_set_page_scan_activity(0x0012, 0x0012); // 11.25ms
                 gap_set_page_scan_type(PAGE_SCAN_MODE_INTERLACED);
-                printf("[BT] Stack ready, start inquiry\n");
+                // No inquiry here: a paired controller reconnects by itself when
+                // PS is pressed, and searching for new ones only starts from a
+                // BOOTSEL click, so the radio stays quiet otherwise.
+                printf("[BT] Stack ready, waiting for a controller (click BOOTSEL to search)\n");
                 bt_blacklist_load();
-                gap_inquiry_start(30);
-                bt_inquiring = true;
                 btstack_run_loop_remove_timer(&afh_timer);
                 afh_assessment_off(&afh_timer);
             }
@@ -672,8 +682,10 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 } else {
                     printf("[HCI] Authentication failed (status 0x%02X), key kept\n", status);
                 }
+                // A pairing the user started with BOOTSEL gets another search;
+                // a failed reconnect does not search by itself.
+                search_after_disconnect = new_pair;
                 bt_disconnect();
-                gap_inquiry_start(30);
             } else {
                 hci_send_cmd(&hci_set_connection_encryption, handle, 1);
             }
@@ -750,6 +762,10 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             printf("[HCI] Disconnected reason=0x%02X\n", reason);
             if (bt_disconnect_callback) {
                 bt_disconnect_callback();
+            }
+            if (search_after_disconnect) {
+                search_after_disconnect = false;
+                bt_start_search();
             }
             break;
         }

@@ -113,14 +113,45 @@ else ()
 endif ()
 message(STATUS "DS5Dongle reboot-to-BOOTSEL host command: ${ENABLE_REBOOT_BOOTSEL_VALUE} (VERSION=${VERSION})")
 
+# System clock. The CYW43 radio bus runs at clk_sys / CYW43_PIO_CLOCK_DIV / 2,
+# so on the Pico 2 W 200 MHz gives 50 MHz (the CYW43439's maximum) instead of
+# 37.5 MHz at 150 MHz: every Bluetooth packet moves about 25% faster, and all
+# processing is about 33% faster. 200 MHz is above the RP2350's rated 150 MHz.
+# If a board is unstable at 200 MHz, build with -DDS5_SYS_CLOCK_KHZ=180000.
 if (PICO_W_BUILD)
         set(CYW43_PIO_CLOCK_DIV_VALUE 3)
-        set(SYS_CLOCK_KHZ_VALUE 200000)
+        set(DS5_SYS_CLOCK_DEFAULT 200000)
         set(DISABLE_SPEAKER_PROC_VALUE 1)
+elseif (WAVESHARE_RP2350B_PLUS_W_BUILD)
+        set(CYW43_PIO_CLOCK_DIV_VALUE 2)
+        set(DS5_SYS_CLOCK_DEFAULT 150000)
 else ()
         set(CYW43_PIO_CLOCK_DIV_VALUE 2)
-        set(SYS_CLOCK_KHZ_VALUE 150000)
+        set(DS5_SYS_CLOCK_DEFAULT 200000)
 endif ()
+if (NOT DS5_SYS_CLOCK_KHZ)
+        set(DS5_SYS_CLOCK_KHZ ${DS5_SYS_CLOCK_DEFAULT})
+endif ()
+set(SYS_CLOCK_KHZ_VALUE ${DS5_SYS_CLOCK_KHZ})
+# PLL settings (12 MHz crystal) for each supported clock. The SDK sets the
+# clock and, for anything above 150 MHz, raises the core voltage to 1.20 V
+# while it starts up, before any other code runs.
+if (SYS_CLOCK_KHZ_VALUE EQUAL 150000)
+        set(DS5_CLOCK_DEFINITIONS "")
+elseif (SYS_CLOCK_KHZ_VALUE EQUAL 180000)
+        set(DS5_CLOCK_DEFINITIONS PLL_SYS_VCO_FREQ_HZ=1440000000 PLL_SYS_POSTDIV1=4 PLL_SYS_POSTDIV2=2)
+elseif (SYS_CLOCK_KHZ_VALUE EQUAL 200000)
+        set(DS5_CLOCK_DEFINITIONS PLL_SYS_VCO_FREQ_HZ=1200000000 PLL_SYS_POSTDIV1=6 PLL_SYS_POSTDIV2=1)
+else ()
+        message(FATAL_ERROR "DS5_SYS_CLOCK_KHZ must be 150000, 180000 or 200000")
+endif ()
+if (NOT SYS_CLOCK_KHZ_VALUE EQUAL 150000)
+        list(APPEND DS5_CLOCK_DEFINITIONS
+                SYS_CLK_KHZ=${SYS_CLOCK_KHZ_VALUE}
+                SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST=1
+                SYS_CLK_VREG_VOLTAGE_MIN=VREG_VOLTAGE_1_20)
+endif ()
+message(STATUS "DS5Dongle system clock: ${SYS_CLOCK_KHZ_VALUE} kHz")
 
 
 # Pull in Raspberry Pi Pico SDK (must be before project)
@@ -341,6 +372,7 @@ target_compile_definitions(ds5-bridge PRIVATE
         PICO_CYW43_LOGGING_ENABLED=${DS5_LOG_VALUE}
         ENABLE_BATT_LED=${ENABLE_BATT_LED_VALUE}
         SYS_CLOCK_KHZ=${SYS_CLOCK_KHZ_VALUE}
+        ${DS5_CLOCK_DEFINITIONS}
         DISABLE_SPEAKER_PROC=${DISABLE_SPEAKER_PROC_VALUE}
 )
 

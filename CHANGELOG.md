@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The Pico 2 W build runs at 200 MHz instead of 150 MHz (core voltage 1.20 V). That makes the bus to the Bluetooth
+  chip 33% faster (50 MHz instead of 37.5 MHz), and reading packets over it is the largest remaining part of the
+  input delay. All processing is also faster. Build with `-DDS5_SYS_CLOCK_KHZ=180000` or `150000` if a dongle is
+  unstable. The clock is now set during startup by the SDK, which also removes a 1 s wait at boot from the Pico W
+  build.
+- The main loop checks for Bluetooth data a second time after the audio work, so controller input that arrives
+  during it no longer waits for the next pass.
 - Normal builds no longer contain any logging. The firmware used to format log messages with nowhere to send them,
   and Bluetooth code that runs from RAM for speed called into flash to log. The firmware is about 30 KB smaller.
   Logging comes back in builds that have an output: `-DENABLE_UART_STDIO=ON` or `-DENABLE_SERIAL=ON`.

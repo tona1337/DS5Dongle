@@ -16,7 +16,7 @@ listed in [CHANGELOG.md](CHANGELOG.md).
 - 🎤 Controller and headset microphone as a USB audio input
 - ⚡ Low latency: controller input reaches the PC in under 1 ms on average
 - 🔘 Pair, reboot, flash or forget controllers with the Pico's BOOTSEL button
-- 🔧 Runs at the stock 150 MHz clock, no overclock
+- 🔧 Runs at 200 MHz for a faster Bluetooth bus (180 MHz or the stock 150 MHz with one build option)
 
 ## How close is it to a PS5?
 
@@ -381,6 +381,7 @@ Build options:
 | `-DENABLE_STATS=ON` | Measurement build, see below |
 | `-DENABLE_UART_STDIO=ON` | Log output on the default UART pins (other builds contain no logging) |
 | `-DENABLE_BATT_LED=OFF` | No low-battery LED warning |
+| `-DDS5_SYS_CLOCK_KHZ=180000` | System clock: `200000` (Pico 2 W and Pico W default), `180000` or `150000` (Waveshare default) |
 | `-DDS5_WARNINGS_AS_ERRORS=ON` | Fail on any compiler warning in `src/` (CI uses it) |
 
 Local builds (default `VERSION=dev`) also accept a reboot-to-BOOTSEL command from the web config's **Reboot to
@@ -410,12 +411,17 @@ Two audio tests need Windows and `pip install hidapi sounddevice numpy`:
   controller speaker and timing them on the controller microphone. Works with any firmware and does not change the
   saved settings.
 
-### How it stays fast at 150 MHz
+### Clock speed and RAM code
 
 The audio path (Opus encoding and decoding, the resampler and the Bluetooth and USB packet handling) runs from RAM
-instead of flash, which removes flash-fetch stalls from the time-critical code. That lets the full audio path run at
-the stock 150 MHz clock, with no overclock or voltage increase. If a build for another board fails to boot, lower the
-CPU frequency (or raise the voltage) in `CMakeLists.txt`.
+instead of flash, which removes flash-fetch stalls from the time-critical code. The full audio path would run at the
+stock 150 MHz clock.
+
+The Pico 2 W build still runs at 200 MHz (core voltage 1.20 V), because the bus to the Bluetooth chip runs at a
+quarter of the system clock: 50 MHz instead of 37.5 MHz, the most the chip supports. Reading Bluetooth packets over
+that bus is the largest remaining part of the input delay. 200 MHz is above the RP2350's rated 150 MHz, so it is an
+overclock, although a mild one. If a dongle is unstable (random reboots or Bluetooth dropouts), build with
+`-DDS5_SYS_CLOCK_KHZ=180000` or `-DDS5_SYS_CLOCK_KHZ=150000`. No heatsink is needed at these speeds.
 
 ## Credits
 

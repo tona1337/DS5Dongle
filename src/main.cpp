@@ -389,11 +389,9 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 }
 
 int main() {
-#if SYS_CLOCK_KHZ != 150000
-    vreg_set_voltage(VREG_VOLTAGE_1_20);
-    sleep_ms(1000);
-    set_sys_clock_khz(SYS_CLOCK_KHZ, true);
-#else
+    // A clock above 150 MHz (and its 1.20 V core voltage) is set by the SDK at
+    // startup, before main(); see DS5_SYS_CLOCK_KHZ in CMakeLists.txt.
+#if SYS_CLOCK_KHZ == 150000
     vreg_set_voltage(VREG_VOLTAGE_DEFAULT); // the VREG keeps 1.20 V from older firmware until a power cycle
 #endif
 

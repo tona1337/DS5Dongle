@@ -80,7 +80,7 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 ### 1. Get the firmware
 
 - **Download** the newest `ds5-bridge-<version>.uf2` from [Releases](../../releases). Builds for other boards are in
-  `other board.zip`, and `config_tool.py` is attached as well.
+  `other-boards.zip`, and `config_tool.py` is attached as well.
 - Or **build it yourself**, see [Building](#building).
 
 ### 2. Flash it
@@ -342,10 +342,10 @@ staying on. It returns to solid as soon as the controller charges or the level r
 ### Other boards
 
 - **Pico W** (RP2040): haptics only, no speaker. Build with `-DPICO_W_BUILD=ON`, or use the build in
-  `other board.zip`.
+  `other-boards.zip`.
 - **[Waveshare RP2350B-Plus-W](https://www.waveshare.com/wiki/RP2350B-Plus-W)**: an RP2350B board with the same wireless
   chip as the Pico 2 W, 16 MB flash and USB-C. Build with `-DWAVESHARE_RP2350B_PLUS_W_BUILD=ON`, or use the build in
-  `other board.zip`.
+  `other-boards.zip`.
 
 ## Troubleshooting
 

@@ -100,6 +100,35 @@ To update later without unplugging, triple-click BOOTSEL (see [BOOTSEL button](#
 From then on, press **PS** to connect. The controller reconnects by itself, even after the dongle was unplugged or the
 PC restarted. The dongle only appears on the PC while a controller is connected.
 
+### 4. Set up Windows
+
+Haptics reach the controller as audio: the dongle is a 4-channel sound device, where channels 1-2 are the speaker
+and channels 3-4 are the left and right haptic motors. Windows sound processing can weaken, delay or mix those
+channels, so set the device up once, with the controller connected:
+
+1. Press **Win + R**, run `mmsys.cpl`, and on the **Playback** tab open **Properties** of the DualSense device.
+2. **Levels:** volume **100**. Windows scales all four channels with it, so a lower volume also weakens the haptics.
+   Under **Balance**, all four channels should be at 100. To make the speaker quieter, use the game's volume instead.
+3. **Enhancements:** tick **Disable all enhancements**. Speaker Fill in particular would copy game sound into the
+   haptics channels.
+4. **Advanced:** the format is fixed at 16 bit, 48000 Hz, which is right. Leave both **Exclusive Mode** boxes ticked:
+   games that use exclusive mode get audio, and with it the haptics, about 10 ms sooner.
+5. **Spatial sound:** **Off**. Windows Sonic or Dolby Atmos would process and remix the channels.
+6. Click **OK**. Keep your usual speakers or headset as the Windows default device; games with DualSense support find
+   the controller's audio device by themselves.
+
+Also recommended:
+
+- **Steam Input off for games with DualSense support** (Steam: the game's Properties → Controller → Disable Steam
+  Input), and don't run DSX or DS4Windows alongside them. These tools pass the controller on as a virtual one, which
+  adds delay and can break the haptics and adaptive triggers.
+- **Plug the dongle into a USB port on the back of the PC**, not a hub. If the controller is far away or behind the
+  PC, a short USB extension cable that puts the dongle in view of the controller helps more than anything else.
+- **Turn off USB selective suspend** (Control Panel → Power Options → Change plan settings → Change advanced power
+  settings → USB settings), so Windows never powers the port down to save energy, which can cause audio dropouts.
+- **In games, turn on NVIDIA Reflex (On + Boost) or AMD Anti-Lag**, where available. This cuts far more delay from
+  pressing a button to seeing it on screen than anything on the dongle can.
+
 ## BOOTSEL button
 
 While the firmware runs, the BOOTSEL button controls the dongle:
@@ -325,6 +354,8 @@ staying on. It returns to solid as soon as the controller charges or the level r
 - **The controller does not reconnect:** it may have been forgotten (BOOTSEL hold) or paired to another device. Click
   BOOTSEL and pair it again.
 - **The microphone seems silent:** raise its input level in Windows sound settings.
+- **Haptics feel weak, or game sound comes through as vibration:** check the Windows sound settings in
+  [Set up Windows](#4-set-up-windows): volume 100, enhancements and spatial sound off.
 
 ## Building
 

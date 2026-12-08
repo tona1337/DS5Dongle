@@ -87,7 +87,7 @@ jobs:
           done
 
           if compgen -G "other-boards/*.uf2" > /dev/null; then
-            (cd other-boards && zip -9 -q "../release-assets/other board.zip" ./*.uf2)
+            (cd other-boards && zip -9 -q ../release-assets/other-boards.zip ./*.uf2)
           fi
 
       - name: Remove stale UF2 release assets

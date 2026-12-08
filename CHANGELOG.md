@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and Bluetooth code that runs from RAM for speed called into flash to log. The firmware is about 30 KB smaller.
   Logging comes back in builds that have an output: `-DENABLE_UART_STDIO=ON` or `-DENABLE_SERIAL=ON`.
 
+### Fixed
+
+- The release download with the builds for other boards is now `other-boards.zip`. It was named `other board.zip`,
+  which GitHub renamed to `other.board.zip`, so the README pointed to a file that did not exist.
+
 ## [1.0.0-rc.1] - 2026-12-06
 
 First release of this fork, based on awalol/DS5Dongle v0.8.0.

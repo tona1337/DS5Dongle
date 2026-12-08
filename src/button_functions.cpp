@@ -2,6 +2,7 @@
 // BOOTSEL button gestures, split out of bt.cpp.
 //
 
+#include "log.h"
 #include "button_functions.h"
 
 #include <cstdio>
@@ -77,13 +78,13 @@ static void button_dispatch(int clicks) {
         // double click -> normal reboot. A Cortex-M33 SYSRESETREQ does a warm
         // reset that re-runs the flash app; a watchdog reset instead drops the
         // RP2350 bootrom into BOOTSEL, which is why watchdog_reboot/enable bricked.
-        printf("[BTN] BOOTSEL double click - reboot\n");
+        LOG("[BTN] BOOTSEL double click - reboot\n");
         *((volatile uint32_t *) 0xe000ed0c) = 0x05fa0004; // SCB AIRCR: VECTKEY | SYSRESETREQ
         __dsb();
         while (true) { tight_loop_contents(); } // wait for the reset
     } else {
         // triple click -> reboot into BOOTSEL (USB mass storage) for reflashing.
-        printf("[BTN] BOOTSEL triple click - reboot to BOOTSEL\n");
+        LOG("[BTN] BOOTSEL triple click - reboot to BOOTSEL\n");
         reset_usb_boot(0, 0); // noreturn
     }
 }

@@ -33,9 +33,16 @@
 #define NVM_NUM_DEVICE_DB_ENTRIES 4
 #define HAVE_EMBEDDED_TIME_MS
 
-// Logging
+// Always defined: the Pico SDK compiles BTstack's stdout HCI dump, which
+// requires it. It only provides printf_hexdump(), which the linker drops when
+// nothing calls it.
 #define ENABLE_PRINTF_HEXDUMP
+
+// Logging, only in builds that have a log output (DS5_LOG, see
+// CMakeLists.txt). Without these, log_info()/log_error() compile to nothing.
+#if DS5_LOG
 #define ENABLE_LOG_INFO
 #define ENABLE_LOG_ERROR
+#endif
 
 #endif

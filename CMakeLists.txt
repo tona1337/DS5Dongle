@@ -51,7 +51,26 @@ if (ENABLE_SERIAL)
 else ()
         set(ENABLE_SERIAL_VALUE 0)
 endif ()
+# printf output. UART logging is off by default: at 115200 baud each message
+# blocks the main loop for milliseconds once the UART FIFO fills, which also
+# stalls Bluetooth and audio. Turn it on to read logs with a UART adapter on
+# the default UART pins.
+option(ENABLE_UART_STDIO "Send printf output to the default UART pins" OFF)
+option(WAKE_DEBUG "Print wake-FSM transitions to UART (developer use)" OFF)
+# Logging is compiled in only when it has somewhere to go (USB serial or
+# UART). Otherwise every LOG() call, and BTstack's and the CYW43 driver's own
+# logging, compiles to nothing.
+if (ENABLE_SERIAL OR ENABLE_UART_STDIO OR WAKE_DEBUG)
+        set(DS5_LOG_VALUE 1)
+else ()
+        set(DS5_LOG_VALUE 0)
+endif ()
+message(STATUS "DS5Dongle logging: ${DS5_LOG_VALUE}")
 option(ENABLE_VERBOSE "Enable Log Verbose" OFF)
+if (ENABLE_VERBOSE AND NOT DS5_LOG_VALUE)
+        message(WARNING "ENABLE_VERBOSE needs ENABLE_SERIAL or ENABLE_UART_STDIO; turning it off")
+        set(ENABLE_VERBOSE OFF)
+endif ()
 if(ENABLE_VERBOSE)
     set(ENABLE_VERBOSE_VALUE 1)
 else()
@@ -318,6 +337,8 @@ target_compile_definitions(ds5-bridge PRIVATE
         PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
         PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0
         ENABLE_VERBOSE=${ENABLE_VERBOSE_VALUE}
+        DS5_LOG=${DS5_LOG_VALUE}
+        PICO_CYW43_LOGGING_ENABLED=${DS5_LOG_VALUE}
         ENABLE_BATT_LED=${ENABLE_BATT_LED_VALUE}
         SYS_CLOCK_KHZ=${SYS_CLOCK_KHZ_VALUE}
         DISABLE_SPEAKER_PROC=${DISABLE_SPEAKER_PROC_VALUE}
@@ -370,7 +391,6 @@ if (DS5_WARNINGS_AS_ERRORS)
         set_property(SOURCE ${DS5_PROJECT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -Werror)
 endif ()
 
-option(WAKE_DEBUG "Print wake-FSM transitions to UART (developer use)" OFF)
 if(WAKE_DEBUG)
     target_compile_definitions(ds5-bridge PRIVATE
             WAKE_DEBUG
@@ -380,11 +400,8 @@ endif()
 pico_set_program_name(ds5-bridge "ds5-bridge")
 pico_set_program_version(ds5-bridge "${VERSION}")
 
-# printf output. UART logging is off by default: at 115200 baud each message
-# blocks the main loop for milliseconds once the UART FIFO fills, which also
-# stalls Bluetooth and audio. Turn it on to read logs with a UART adapter on
-# the default UART pins.
-option(ENABLE_UART_STDIO "Send printf output to the default UART pins" OFF)
+# printf output (ENABLE_UART_STDIO and WAKE_DEBUG are declared with the other
+# options above).
 if (ENABLE_UART_STDIO OR WAKE_DEBUG)
         pico_enable_stdio_uart(ds5-bridge 1)
 else ()

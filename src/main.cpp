@@ -3,6 +3,7 @@
 //
 
 #include <cstdio>
+#include "log.h"
 #include "bsp/board_api.h"
 #include "bt.h"
 #include "button_functions.h"
@@ -73,7 +74,7 @@ static void __not_in_flash_func(send_input_report)(bool allow_repeat) {
     } else {
         // report_dirty stays set, so the next call retries.
         stats_usb_input_failed();
-        printf("[USBHID] tud_hid_report error\n");
+        LOG("[USBHID] tud_hid_report error\n");
     }
 }
 
@@ -135,13 +136,13 @@ void __not_in_flash_func(on_bt_data)(CHANNEL_TYPE channel, uint8_t *data, uint16
                 dock_start_us = now_us;
             } else if (!dock_latched && (now_us - dock_start_us >= 2000000)) { // 2s continuous dock delay
                 dock_latched = true;
-                printf("[BT] Dock confirmed (status1=0x%02X)\n", data[56]);
+                LOG("[BT] Dock confirmed (status1=0x%02X)\n", data[56]);
                 if (get_config().sleep_on_dock) {
-                    printf("[Dock] Triggering host sleep\n");
+                    LOG("[Dock] Triggering host sleep\n");
                     trigger_host_sleep();
                 }
                 if (get_config().disconnect_on_dock) {
-                    printf("[Dock] Disconnecting BT\n");
+                    LOG("[Dock] Disconnecting BT\n");
                     bt_disconnect();
                 }
             }
@@ -266,11 +267,11 @@ bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_reques
     uint8_t const alt = tu_u16_low(p_request->wValue); // bAlternateSetting
 
     if (itf == 1) {
-        printf("[AUDIO] Set interface Speaker to alternate setting %d\n", alt);
+        LOG("[AUDIO] Set interface Speaker to alternate setting %d\n", alt);
         spk_active = alt;
     }
     if (itf == 2) { // ITF_NUM_AUDIO_STREAMING_IN (microphone)
-        printf("[AUDIO] Set interface Microphone to alternate setting %d\n", alt);
+        LOG("[AUDIO] Set interface Microphone to alternate setting %d\n", alt);
         set_mic_active(alt);
     }
 
@@ -355,7 +356,7 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
         memcpy(buf_copy, buffer, n);
 
 #if ENABLE_VERBOSE
-        printf("[HID] Receive 0x%02X setting config, funcid:0x%02X\n", report_id, buf_copy[0]);
+        LOG("[HID] Receive 0x%02X setting config, funcid:0x%02X\n", report_id, buf_copy[0]);
 #endif
 
         pico_cmd_set(report_id, buf_copy, n);
@@ -424,7 +425,7 @@ int main() {
     if (cyw43_arch_init()) {
         // Returning here hangs the board (the watchdog isn't armed yet) until
         // it is unplugged; reboot instead so the next boot retries.
-        printf("Failed to initialize CYW43, rebooting\n");
+        LOG("Failed to initialize CYW43, rebooting\n");
         sleep_ms(500);
         watchdog_reboot(0, 0, 0);
         while (true) {
@@ -443,7 +444,7 @@ int main() {
 
 #if !ENABLE_SERIAL
     if (watchdog_caused_reboot()) {
-        printf("Rebooted by Watchdog!\n");
+        LOG("Rebooted by Watchdog!\n");
         // After a crash reboot, flash the LED three times.
         for (int i = 0; i < 6; i++) {
             if (i % 2 == 0) {
@@ -454,7 +455,7 @@ int main() {
             sleep_ms(500);
         }
     } else {
-        printf("Clean boot\n");
+        LOG("Clean boot\n");
     }
 #endif
 

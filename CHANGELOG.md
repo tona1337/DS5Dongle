@@ -5,12 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-08
+
+Lower worst-case input delay. Measured in Cyberpunk 2077 against rc.1: average input delay 0.87 → 0.71 ms, worst
+3.1 → 2.1 ms, main loop passes over 1 ms 9 times rarer, no dropped audio or haptics.
+
+### Added
+
+- Windows setup steps in the README: sound settings for the dongle (volume, enhancements, spatial sound), Steam
+  Input, USB port and power settings.
+
 ### Changed
 
-- The Pico 2 W build runs at 200 MHz instead of 150 MHz (core voltage 1.20 V). That makes the bus to the Bluetooth
-  chip 33% faster (50 MHz instead of 37.5 MHz), and reading packets over it is the largest remaining part of the
-  input delay. All processing is also faster. Build with `-DDS5_SYS_CLOCK_KHZ=180000` or `150000` if a dongle is
-  unstable. The clock is now set during startup by the SDK, which also removes a 1 s wait at boot from the Pico W
+- The Pico 2 W build runs at 200 MHz instead of 150 MHz (core voltage 1.20 V), a mild overclock that adds little
+  heat and needs no heatsink. That makes the bus to the Bluetooth chip 33% faster (50 MHz instead of 37.5 MHz), and
+  reading packets over it is the largest remaining part of the input delay. All processing is also faster. Build
+  with `-DDS5_SYS_CLOCK_KHZ=180000` or `150000` if a dongle is unstable. The clock is now set during startup by the SDK, which also removes a 1 s wait at boot from the Pico W
   build.
 - The main loop checks for Bluetooth data a second time after the audio work, so controller input that arrives
   during it no longer waits for the next pass.
@@ -93,5 +103,6 @@ First release of this fork, based on awalol/DS5Dongle v0.8.0.
 - The project's own sources build with `-Wall -Wextra`, and CI fails on any warning in them
   (`-DDS5_WARNINGS_AS_ERRORS=ON`).
 
-[Unreleased]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/tona1337/DS5Dongle/releases/tag/v1.0.0-rc.1

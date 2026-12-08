@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include "log.h"
 #include "bt.h"
 #include <queue>
 #include <unordered_map>
@@ -130,7 +131,7 @@ bool bt_disconnect() {
     }
 
     // 0x13 = remote user terminated connection
-    printf("[HCI] Disconnect requested handle=0x%04X reason=0x13\n", acl_handle);
+    LOG("[HCI] Disconnect requested handle=0x%04X reason=0x13\n", acl_handle);
     hci_send_cmd(&hci_disconnect, acl_handle, 0x13);
     return true;
 }
@@ -204,17 +205,17 @@ static void bt_blacklist_persist() {
     void *tlv_ctx = NULL;
     btstack_tlv_get_instance(&tlv, &tlv_ctx);
     if (!tlv) {
-        printf("[BLACKLIST] No TLV instance available, not persisting\n");
+        LOG("[BLACKLIST] No TLV instance available, not persisting\n");
         return;
     }
     if (bt_cleared_addrs_count == 0) {
         tlv->delete_tag(tlv_ctx, BT_BLACKLIST_TLV_TAG);
-        printf("[BLACKLIST] Empty, deleted from flash\n");
+        LOG("[BLACKLIST] Empty, deleted from flash\n");
     } else {
         const uint32_t bytes = bt_cleared_addrs_count * (uint32_t) sizeof(bd_addr_t);
         int rc = tlv->store_tag(tlv_ctx, BT_BLACKLIST_TLV_TAG,
                                 (const uint8_t *) bt_cleared_addrs, bytes);
-        printf("[BLACKLIST] Persisted %d entries (%lu bytes) to flash, rc=%d\n",
+        LOG("[BLACKLIST] Persisted %d entries (%lu bytes) to flash, rc=%d\n",
                bt_cleared_addrs_count, bytes, rc);
     }
 }
@@ -236,13 +237,13 @@ static void bt_blacklist_load() {
         if (bt_cleared_addrs_count > NVM_NUM_LINK_KEYS) {
             bt_cleared_addrs_count = NVM_NUM_LINK_KEYS;
         }
-        printf("[BLACKLIST] Loaded %d entries from flash:\n", bt_cleared_addrs_count);
+        LOG("[BLACKLIST] Loaded %d entries from flash:\n", bt_cleared_addrs_count);
         for (int i = 0; i < bt_cleared_addrs_count; i++) {
-            printf("[BLACKLIST]   %s\n", bd_addr_to_str(bt_cleared_addrs[i]));
+            LOG("[BLACKLIST]   %s\n", bd_addr_to_str(bt_cleared_addrs[i]));
         }
     } else {
         bt_cleared_addrs_count = 0;
-        printf("[BLACKLIST] No persisted entries\n");
+        LOG("[BLACKLIST] No persisted entries\n");
     }
 }
 
@@ -263,7 +264,7 @@ static void bt_blacklist_add_unique(bd_addr_t addr) {
         if (bd_addr_cmp(addr, bt_cleared_addrs[i]) == 0) return; // already listed
     }
     bd_addr_copy(bt_cleared_addrs[bt_cleared_addrs_count++], addr);
-    printf("[BLACKLIST] Added %s\n", bd_addr_to_str(addr));
+    LOG("[BLACKLIST] Added %s\n", bd_addr_to_str(addr));
 }
 
 // Remove the given address from the blacklist (if present). Defers the
@@ -277,7 +278,7 @@ static void bt_blacklist_remove(bd_addr_t addr) {
                 bd_addr_copy(bt_cleared_addrs[j], bt_cleared_addrs[j + 1]);
             }
             bt_cleared_addrs_count--;
-            printf("[BLACKLIST] Removed %s on successful pair, %d remaining (persist deferred)\n",
+            LOG("[BLACKLIST] Removed %s on successful pair, %d remaining (persist deferred)\n",
                    bd_addr_to_str(addr), bt_cleared_addrs_count);
             bt_blacklist_dirty = true;
             bt_blacklist_dirty_ms = to_ms_since_boot(get_absolute_time());
@@ -296,7 +297,7 @@ void bt_blacklist_persist_if_dirty() {
     uint32_t now = to_ms_since_boot(get_absolute_time());
     if (now - bt_blacklist_dirty_ms < 5000) return;
     bt_blacklist_dirty = false;
-    printf("[BLACKLIST] Settle window elapsed, persisting deferred change\n");
+    LOG("[BLACKLIST] Settle window elapsed, persisting deferred change\n");
     bt_blacklist_persist();
 }
 
@@ -311,7 +312,7 @@ static void bt_start_search() {
 // controller is disconnected first (its link key is kept, so it can reconnect
 // later) and the search starts once the link is down.
 void bt_bootsel_click_action() {
-    printf("[BT] BOOTSEL click - search for a controller\n");
+    LOG("[BT] BOOTSEL click - search for a controller\n");
     if (hid_interrupt_cid != 0) {
         search_after_disconnect = true;
         bt_disconnect();
@@ -327,7 +328,7 @@ void bt_bootsel_click_action() {
 // explicitly re-pairs the controller (in PS+Share mode) and L2CAP HID opens.
 // Triggers a six-flash LED confirmation via bt_inquiring_led().
 void bt_bootsel_hold_action() {
-    printf("[BT] BOOTSEL held - clearing all pairings\n");
+    LOG("[BT] BOOTSEL held - clearing all pairings\n");
 
     // Additive + de-duped: merge the currently-stored controllers into the
     // EXISTING blacklist. Do NOT reset the list first -- on a second hold no link
@@ -353,7 +354,7 @@ void bt_bootsel_hold_action() {
     }
     gap_delete_all_link_keys();
     bt_blacklist_persist();
-    printf("[BT] All link keys deleted; %d MAC(s) blacklisted persistently\n",
+    LOG("[BT] All link keys deleted; %d MAC(s) blacklisted persistently\n",
            bt_cleared_addrs_count);
 
     bt_clear_flash_toggles_remaining = 12;
@@ -459,15 +460,15 @@ static void sdp_device_id_packet_handler(uint8_t packet_type, uint16_t channel, 
                 sdp_device_id.vendor_id == 0x054c &&
                 (sdp_device_id.product_id == 0x0ce6 ||  // DualSense
                  sdp_device_id.product_id == 0x0df2);   // DualSense Edge
-            printf("[SDP] Device ID result status=0x%02X vendor=0x%04X product=0x%04X source=0x%04X\n",
+            LOG("[SDP] Device ID result status=0x%02X vendor=0x%04X product=0x%04X source=0x%04X\n",
                    status, sdp_device_id.vendor_id, sdp_device_id.product_id, sdp_device_id.vendor_id_source);
             candidate_requires_sdp = false;
             if (acl_handle == HCI_CON_HANDLE_INVALID || !new_pair) break;
             if (is_dualsense) {
-                printf("[SDP] DualSense identified, request authentication\n");
+                LOG("[SDP] DualSense identified, request authentication\n");
                 hci_send_cmd(&hci_authentication_requested, acl_handle);
             } else {
-                printf("[SDP] Device ID did not match DualSense, disconnect\n");
+                LOG("[SDP] Device ID did not match DualSense, disconnect\n");
                 hci_send_cmd(&hci_disconnect, acl_handle, 0x05);
             }
             break;
@@ -495,14 +496,14 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
     switch (event_type) {
         case BTSTACK_EVENT_STATE: {
             const uint8_t state = btstack_event_state_get_state(packet);
-            printf("[BT] State: %u\n", state);
+            LOG("[BT] State: %u\n", state);
             if (state == HCI_STATE_WORKING) {
                 gap_set_page_scan_activity(0x0012, 0x0012); // 11.25ms
                 gap_set_page_scan_type(PAGE_SCAN_MODE_INTERLACED);
                 // No inquiry here: a paired controller reconnects by itself when
                 // PS is pressed, and searching for new ones only starts from a
                 // BOOTSEL click, so the radio stays quiet otherwise.
-                printf("[BT] Stack ready, waiting for a controller (click BOOTSEL to search)\n");
+                LOG("[BT] Stack ready, waiting for a controller (click BOOTSEL to search)\n");
                 bt_blacklist_load();
                 btstack_run_loop_remove_timer(&afh_timer);
                 afh_assessment_off(&afh_timer);
@@ -527,11 +528,11 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             // Without an EIR name the device cannot be identified, so skip it
             // rather than connecting to something that might not be a DS5.
             if (!gap_event_inquiry_result_get_name_available(packet) || name_len == 0) {
-                printf("[HCI] Inquiry result %s: no name in EIR, skip\n", bd_addr_to_str(addr));
+                LOG("[HCI] Inquiry result %s: no name in EIR, skip\n", bd_addr_to_str(addr));
                 break;
             }
 
-            printf("[HCI] Inquiry result %s name=\"%.*s\"\n",
+            LOG("[HCI] Inquiry result %s name=\"%.*s\"\n",
                    bd_addr_to_str(addr), (int) name_len, reinterpret_cast<const char *>(name));
 
             // Blacklisted MACs are NOT filtered here so the user can intentionally
@@ -545,7 +546,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             }
 
             candidate_requires_sdp = is_generic_controller;
-            printf("[HCI] %s candidate found: %s cod=0x%06x\n",
+            LOG("[HCI] %s candidate found: %s cod=0x%06x\n",
                    is_generic_controller ? "Wireless Controller" : "DualSense",
                    bd_addr_to_str(addr), (unsigned int) cod);
             bd_addr_copy(current_device_addr, addr);
@@ -555,10 +556,10 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         }
         case GAP_EVENT_INQUIRY_COMPLETE:
         case HCI_EVENT_INQUIRY_COMPLETE: {
-            printf("[HCI] Inquiry complete.\n");
+            LOG("[HCI] Inquiry complete.\n");
             bt_inquiring = false;
             if (device_found) {
-                printf("[HCI] Connecting to %s...\n", bd_addr_to_str(current_device_addr));
+                LOG("[HCI] Connecting to %s...\n", bd_addr_to_str(current_device_addr));
                 new_pair = true;
                 hci_send_cmd(&hci_create_connection, current_device_addr,
                              hci_usable_acl_packet_types(), 0, 0, 0, 1);
@@ -573,12 +574,12 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         case HCI_EVENT_COMMAND_STATUS: {
             const uint8_t status = hci_event_command_status_get_status(packet);
             const uint16_t opcode = hci_event_command_status_get_command_opcode(packet);
-            printf("[HCI] CmdStatus %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
+            LOG("[HCI] CmdStatus %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
             if (opcode == HCI_OPCODE_HCI_CREATE_CONNECTION && status != ERROR_CODE_SUCCESS) {
                 device_found = false;
                 new_pair = false;
                 candidate_requires_sdp = false;
-                printf("[HCI] Create connection rejected\n");
+                LOG("[HCI] Create connection rejected\n");
             }
             if (opcode == HCI_OPCODE_HCI_INQUIRY_CANCEL) {
                 bt_inquiring = false;
@@ -590,11 +591,11 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             const uint8_t status = hci_event_command_complete_get_return_parameters(packet)[0];
             const uint16_t opcode = hci_event_command_complete_get_command_opcode(packet);
             if (opcode != HCI_OPCODE_HCI_READ_RSSI) {
-                printf("[HCI] CmdComplete %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
+                LOG("[HCI] CmdComplete %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
             }
             if (opcode == HCI_OPCODE_HCI_READ_RSSI) {
                 if (status != ERROR_CODE_SUCCESS || packet[1] < 7) {
-                    printf("[HCI] RSSI complete failed status=0x%02X param_len=%u\n", status, packet[1]);
+                    LOG("[HCI] RSSI complete failed status=0x%02X param_len=%u\n", status, packet[1]);
                 }
             }
             break;
@@ -618,7 +619,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 // (PS+Share user-explicit re-pair) have new_pair == true and are
                 // allowed through so the blacklist entry can be removed at HID open.
                 if (!new_pair && bt_blacklist_contains(conn_addr)) {
-                    printf("[HCI] Incoming connection from blacklisted %s on handle=0x%04X - disconnecting\n",
+                    LOG("[HCI] Incoming connection from blacklisted %s on handle=0x%04X - disconnecting\n",
                            bd_addr_to_str(conn_addr), handle);
                     hci_send_cmd(&hci_disconnect, handle, 0x05);
                     break;
@@ -627,26 +628,26 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 acl_handle = handle;
                 bt_rssi = 0;
                 bd_addr_copy(current_device_addr, conn_addr);
-                printf("[HCI] ACL connected handle=0x%04X\n", handle);
+                LOG("[HCI] ACL connected handle=0x%04X\n", handle);
                 if (new_pair && candidate_requires_sdp) {
                     sdp_device_id = {};
-                    printf("[SDP] Query Device ID for %s\n", bd_addr_to_str(conn_addr));
+                    LOG("[SDP] Query Device ID for %s\n", bd_addr_to_str(conn_addr));
                     const uint8_t status = sdp_client_query_uuid16(
                         sdp_device_id_packet_handler, conn_addr, BLUETOOTH_SERVICE_CLASS_PNP_INFORMATION);
                     if (status != ERROR_CODE_SUCCESS) {
-                        printf("[SDP] Query could not start status=0x%02X, disconnect\n", status);
+                        LOG("[SDP] Query could not start status=0x%02X, disconnect\n", status);
                         candidate_requires_sdp = false;
                         hci_send_cmd(&hci_disconnect, handle, 0x05);
                     }
                 } else {
-                    printf("[HCI] Request authentication on handle=0x%04X\n", handle);
+                    LOG("[HCI] Request authentication on handle=0x%04X\n", handle);
                     hci_send_cmd(&hci_authentication_requested, handle);
                 }
             } else {
                 device_found = false;
                 new_pair = false;
                 candidate_requires_sdp = false;
-                printf("[HCI] ACL connect failed status=0x%02X\n", status);
+                LOG("[HCI] ACL connect failed status=0x%02X\n", status);
             }
             break;
         }
@@ -660,11 +661,11 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             // impersonate the paired controller.
             bool link = gap_get_link_key_for_bd_addr(addr, link_key, &link_key_type);
             if (link) {
-                printf("[HCI] Link key request from %s, reply stored key type=%u\n", bd_addr_to_str(addr),
+                LOG("[HCI] Link key request from %s, reply stored key type=%u\n", bd_addr_to_str(addr),
                        (unsigned int) link_key_type);
                 hci_send_cmd(&hci_link_key_request_reply, addr, link_key);
             } else {
-                printf("[HCI] Link key request from %s, no key, force re-pair\n", bd_addr_to_str(addr));
+                LOG("[HCI] Link key request from %s, no key, force re-pair\n", bd_addr_to_str(addr));
                 hci_send_cmd(&hci_link_key_request_negative_reply, addr);
             }
             break;
@@ -673,7 +674,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         case HCI_EVENT_USER_CONFIRMATION_REQUEST: {
             bd_addr_t addr;
             hci_event_user_confirmation_request_get_bd_addr(packet, addr);
-            printf("[HCI] User confirmation request from %s, accept\n", bd_addr_to_str(addr));
+            LOG("[HCI] User confirmation request from %s, accept\n", bd_addr_to_str(addr));
             hci_send_cmd(&hci_user_confirmation_request_reply, addr);
             break;
         }
@@ -681,7 +682,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         case HCI_EVENT_PIN_CODE_REQUEST: {
             bd_addr_t addr;
             hci_event_pin_code_request_get_bd_addr(packet, addr);
-            printf("[HCI] Legacy pin request from %s, reply 0000\n", bd_addr_to_str(addr));
+            LOG("[HCI] Legacy pin request from %s, reply 0000\n", bd_addr_to_str(addr));
             gap_pin_code_response(addr, "0000");
             break;
         }
@@ -689,16 +690,16 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         case HCI_EVENT_AUTHENTICATION_COMPLETE: {
             const uint8_t status = hci_event_authentication_complete_get_status(packet);
             const hci_con_handle_t handle = hci_event_authentication_complete_get_connection_handle(packet);
-            printf("[HCI] Authentication complete handle=0x%04X status=0x%02X\n", handle, status);
+            LOG("[HCI] Authentication complete handle=0x%04X status=0x%02X\n", handle, status);
             if (status != ERROR_CODE_SUCCESS) {
                 // Only a rejected or missing key means the pairing is gone. Other
                 // failures (a timeout, the link dropping mid-way) keep the key,
                 // so the controller can reconnect with PS without pairing again.
                 if (status == ERROR_CODE_AUTHENTICATION_FAILURE || status == ERROR_CODE_PIN_OR_KEY_MISSING) {
-                    printf("[HCI] Authentication failed, drop stored key for %s\n", bd_addr_to_str(current_device_addr));
+                    LOG("[HCI] Authentication failed, drop stored key for %s\n", bd_addr_to_str(current_device_addr));
                     gap_drop_link_key_for_bd_addr(current_device_addr);
                 } else {
-                    printf("[HCI] Authentication failed (status 0x%02X), key kept\n", status);
+                    LOG("[HCI] Authentication failed (status 0x%02X), key kept\n", status);
                 }
                 // A pairing the user started with BOOTSEL gets another search;
                 // a failed reconnect does not search by itself.
@@ -714,9 +715,9 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             const uint8_t status = hci_event_encryption_change_get_status(packet);
             const hci_con_handle_t handle = hci_event_encryption_change_get_connection_handle(packet);
             const uint8_t enabled = hci_event_encryption_change_get_encryption_enabled(packet);
-            printf("[HCI] Encryption change handle=0x%04X status=0x%02X enabled=%u\n", handle, status, enabled);
+            LOG("[HCI] Encryption change handle=0x%04X status=0x%02X enabled=%u\n", handle, status, enabled);
             if (status == ERROR_CODE_SUCCESS && enabled) {
-                printf("[L2CAP] Open HID channels\n");
+                LOG("[L2CAP] Open HID channels\n");
                 if (new_pair) {
                     if (hid_control_cid == 0) {
                         l2cap_create_channel(l2cap_packet_handler, current_device_addr, PSM_HID_CONTROL, MTU_CONTROL,
@@ -732,9 +733,9 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
             hci_event_connection_request_get_bd_addr(packet, addr);
             const uint32_t cod = hci_event_connection_request_get_class_of_device(packet);
             // Only happens when a paired controller reconnects with PS.
-            printf("[HCI] Incoming ACL request from %s cod=0x%06x\n", bd_addr_to_str(addr), (unsigned int) cod);
+            LOG("[HCI] Incoming ACL request from %s cod=0x%06x\n", bd_addr_to_str(addr), (unsigned int) cod);
             if (bt_blacklist_contains(addr)) {
-                printf("[HCI] Rejecting connection from %s (MAC is on persistent blacklist; re-pair via PS+Share)\n",
+                LOG("[HCI] Rejecting connection from %s (MAC is on persistent blacklist; re-pair via PS+Share)\n",
                        bd_addr_to_str(addr));
                 hci_send_cmd(&hci_reject_connection_request, addr, 0x0F);
                 break;
@@ -780,7 +781,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
 #if ENABLE_BATT_LED
             battery_led_on_disconnect();
 #endif
-            printf("[HCI] Disconnected reason=0x%02X\n", reason);
+            LOG("[HCI] Disconnected reason=0x%02X\n", reason);
             if (bt_disconnect_callback) {
                 bt_disconnect_callback();
             }
@@ -797,7 +798,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
                 link_mode = hci_event_mode_change_get_mode(packet);
                 link_interval = hci_event_mode_change_get_interval(packet);
                 link_mode_changes++;
-                printf("[HCI] Mode change: mode %u interval %u slots\n", link_mode, link_interval);
+                LOG("[HCI] Mode change: mode %u interval %u slots\n", link_mode, link_interval);
             }
             break;
         }
@@ -805,7 +806,7 @@ static void __not_in_flash_func(hci_packet_handler)(uint8_t packet_type, uint16_
         case HCI_EVENT_ROLE_CHANGE: {
             if (hci_event_role_change_get_status(packet) == ERROR_CODE_SUCCESS) {
                 link_role_changes++;
-                printf("[HCI] Role change: now %s\n",
+                LOG("[HCI] Role change: now %s\n",
                        hci_event_role_change_get_role(packet) == HCI_ROLE_MASTER ? "central" : "peripheral");
             }
             break;
@@ -861,7 +862,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                 inactive_time = get_absolute_time();
             } else if (absolute_time_diff_us(inactive_time, get_absolute_time()) >
                        static_cast<int64_t>(get_config().inactive_time) * 60 * 1000 * 1000) {
-                printf("disconnect when inactive\n");
+                LOG("disconnect when inactive\n");
                 inactive_time = get_absolute_time();
                 bt_disconnect();
             }
@@ -873,21 +874,21 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                 // C++20 deprecates ++ on volatile; spell out the read and write.
                 feature_rx_epoch[report_id] = feature_rx_epoch[report_id] + 1;
 #if ENABLE_VERBOSE
-                printf("[L2CAP] Stored Feature Report 0x%02X, len=%u\n", report_id, size - 2);
-                printf("[L2CAP] HID Control data len=%u\n", size);
+                LOG("[L2CAP] Stored Feature Report 0x%02X, len=%u\n", report_id, size - 2);
+                LOG("[L2CAP] HID Control data len=%u\n", size);
                 printf_hexdump(packet, size);
 #endif
                 if (report_id == 0x20) {
                     // A reply too short to carry the model byte is treated as a DS5.
                     if (size > 23 && packet[23] == 0x44) {
-                        printf("Connected DSE Controller\n");
+                        LOG("Connected DSE Controller\n");
                         is_dse = true;
 
                         if (get_config().controller_mode == 0) {
                             feature_data[0x20].assign(report20,report20 + sizeof(report20));
                         }
                     } else {
-                        printf("Connected DS5 Controller\n");
+                        LOG("Connected DS5 Controller\n");
                         is_dse = false;
                     }
 #if !ENABLE_SERIAL
@@ -900,7 +901,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
 
             bt_data_callback(CONTROL, packet, size);
         } else {
-            printf("[L2CAP] Data on unknown channel 0x%04X (Interrupt: 0x%04X, Control: 0x%04X)\n",
+            LOG("[L2CAP] Data on unknown channel 0x%04X (Interrupt: 0x%04X, Control: 0x%04X)\n",
                    channel, hid_interrupt_cid, hid_control_cid);
         }
         return;
@@ -914,20 +915,20 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
             if (status == 0) {
                 const uint16_t psm = l2cap_event_channel_opened_get_psm(packet);
                 if (psm == PSM_HID_CONTROL) {
-                    printf("[L2CAP] HID Control opened cid=0x%04X\n", local_cid);
+                    LOG("[L2CAP] HID Control opened cid=0x%04X\n", local_cid);
                     hid_control_cid = local_cid;
 
                     const auto mtu = l2cap_get_remote_mtu_for_local_cid(hid_control_cid);
-                    printf("[L2CAP] Remote Control MTU: %d\n", mtu);
+                    LOG("[L2CAP] Remote Control MTU: %d\n", mtu);
 
                     if (new_pair) {
-                        printf("[L2CAP] Opening interrupt channel\n");
+                        LOG("[L2CAP] Opening interrupt channel\n");
                         l2cap_create_channel(l2cap_packet_handler, current_device_addr, PSM_HID_INTERRUPT,
                                              MTU_INTERRUPT,
                                              &hid_interrupt_cid);
                     }
                 } else if (psm == PSM_HID_INTERRUPT) {
-                    printf("[L2CAP] HID Interrupt opened cid=0x%04X\n", local_cid);
+                    LOG("[L2CAP] HID Interrupt opened cid=0x%04X\n", local_cid);
                     hid_interrupt_cid = local_cid;
                     gpio_on_connect();
                     // Successful pair removes this specific MAC from the persistent
@@ -939,7 +940,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                     }
                     inactive_time = get_absolute_time();
 
-                    printf("Init DualSense\n");
+                    LOG("Init DualSense\n");
 
                     init_feature();
                     SetStateData state = {
@@ -966,21 +967,21 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                     update_mic_status();
 
                     const auto mtu = l2cap_get_remote_mtu_for_local_cid(hid_interrupt_cid);
-                    printf("[L2CAP] Remote Interrupt MTU: %d\n", mtu);
+                    LOG("[L2CAP] Remote Interrupt MTU: %d\n", mtu);
 
                     wake_on_bt_connect();
 
                     gap_connectable_control(false);
                     gap_discoverable_control(false);
                 } else {
-                    printf("[L2CAP] Unknown Channel psm: 0x%02X\n", psm);
+                    LOG("[L2CAP] Unknown Channel psm: 0x%02X\n", psm);
                 }
             } else {
                 const uint16_t psm = l2cap_event_channel_opened_get_psm(packet);
                 hid_control_cid = 0;
                 hid_interrupt_cid = 0;
                 device_found = false;
-                printf("[L2CAP] Open failed psm=0x%04X status=0x%02X\n", psm, status);
+                LOG("[L2CAP] Open failed psm=0x%04X status=0x%02X\n", psm, status);
                 bt_disconnect();
             }
             break;
@@ -989,7 +990,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
         case L2CAP_EVENT_INCOMING_CONNECTION: {
             const uint16_t local_cid = l2cap_event_incoming_connection_get_local_cid(packet);
             const uint16_t psm = l2cap_event_incoming_connection_get_psm(packet);
-            printf("[L2CAP] Incoming connection psm=0x%04X cid=0x%04X\n", psm, local_cid);
+            LOG("[L2CAP] Incoming connection psm=0x%04X cid=0x%04X\n", psm, local_cid);
             l2cap_accept_connection(local_cid);
             break;
         }
@@ -998,12 +999,12 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
             const uint16_t local_cid = l2cap_event_channel_closed_get_local_cid(packet);
             if (local_cid == hid_control_cid) {
                 hid_control_cid = 0;
-                printf("[L2CAP] HID Control closed cid=0x%04X\n", local_cid);
+                LOG("[L2CAP] HID Control closed cid=0x%04X\n", local_cid);
             } else if (local_cid == hid_interrupt_cid) {
                 hid_interrupt_cid = 0;
-                printf("[L2CAP] HID Interrupt closed cid=0x%04X\n", local_cid);
+                LOG("[L2CAP] HID Interrupt closed cid=0x%04X\n", local_cid);
             } else {
-                printf("[L2CAP] Channel closed cid=0x%04X\n", local_cid);
+                LOG("[L2CAP] Channel closed cid=0x%04X\n", local_cid);
             }
             if (hid_control_cid == 0 && hid_interrupt_cid == 0) {
                 bt_disconnect();
@@ -1018,7 +1019,7 @@ static void __not_in_flash_func(l2cap_packet_handler)(uint8_t packet_type, uint1
                 const uint8_t status = l2cap_send(hid_interrupt_cid, send_packet.data, send_packet.len);
                 stats_sent(send_packet.data, send_packet.queued_us, status == 0);
                 if (status != 0) {
-                    printf("[L2CAP] L2CAP Send Error, Status: 0x%02X\n", status);
+                    LOG("[L2CAP] L2CAP Send Error, Status: 0x%02X\n", status);
                 }
             }
             if (!queue_is_empty(&send_fifo)) {
@@ -1065,7 +1066,7 @@ void __not_in_flash_func(bt_write)(const uint8_t *data, const uint16_t len) {
     const bool queued = queue_try_add(&send_fifo, &packet);
     stats_send_queued(queued, (uint8_t) queue_get_level(&send_fifo));
     if (!queued) {
-        printf("[L2CAP bt_write] Error: Failed to add packet to send FIFO\n");
+        LOG("[L2CAP bt_write] Error: Failed to add packet to send FIFO\n");
         return;
     }
     if (queue_get_level(&send_fifo) == 1) {
@@ -1090,10 +1091,10 @@ vector<uint8_t> get_feature_data(uint8_t reportId, uint16_t len) {
         if (hid_control_cid != 0) {
             uint8_t get_feature[] = {0x43, reportId};
             if (!control_send_wait(get_feature, sizeof(get_feature), 100)) {
-                printf("[L2CAP] Request Get Feature Report 0x%02X failed\n", reportId);
+                LOG("[L2CAP] Request Get Feature Report 0x%02X failed\n", reportId);
             }
 #if ENABLE_VERBOSE
-            printf("[L2CAP] Requesting Get Feature Report 0x%02X\n", reportId);
+            LOG("[L2CAP] Requesting Get Feature Report 0x%02X\n", reportId);
 #endif
         }
     }
@@ -1128,7 +1129,7 @@ vector<uint8_t> get_feature_data_live(uint8_t reportId, uint16_t timeout_ms) {
                 sent = true;
                 epoch = feature_rx_epoch[reportId];
 #if ENABLE_VERBOSE
-                printf("[L2CAP] Get Feature Report 0x%02X (live)\n", reportId);
+                LOG("[L2CAP] Get Feature Report 0x%02X (live)\n", reportId);
 #endif
             }
         }
@@ -1161,11 +1162,11 @@ void set_feature_data(uint8_t reportId, uint8_t *data, uint16_t len) {
     // [report id + first len-4 payload bytes] for the full-length report.
     fill_feature_report_checksum(get_feature + 1, len + 1);
 #if ENABLE_VERBOSE
-    printf("[L2CAP] Requesting Set Feature Report 0x%02X\n", reportId);
+    LOG("[L2CAP] Requesting Set Feature Report 0x%02X\n", reportId);
     printf_hexdump(get_feature, len + 2);
 #endif
     if (!control_send_wait(get_feature, len + 2, 100)) {
-        printf("[L2CAP] Set Feature Report 0x%02X failed\n", reportId);
+        LOG("[L2CAP] Set Feature Report 0x%02X failed\n", reportId);
     }
 }
 

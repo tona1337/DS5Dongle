@@ -2,6 +2,7 @@
 // Created by awalol on 2026/5/4.
 //
 
+#include "log.h"
 #include "config.h"
 
 #include <cmath>
@@ -45,10 +46,10 @@ static bool load_old_config() {
     uint32_t magic_header;
     memcpy(&magic_header, old_addr, sizeof(uint32_t));
     if (magic_header == CONFIG_MAGIC) {
-        printf("[Config] Trying load old sector config\n");
+        LOG("[Config] Trying load old sector config\n");
         memset(&storage, 0xFF, sizeof(storage)); // 0xFF first, so fields the old config lacks get their defaults
         memcpy(&storage, old_addr, sizeof(storage));
-        printf("[Config] Old Config loaded\n");
+        LOG("[Config] Old Config loaded\n");
         return true;
     }
     return false;
@@ -59,136 +60,136 @@ void config_valid() {
     if (config.magic != CONFIG_MAGIC) {
         if (!load_old_config()) {
             config.magic = CONFIG_MAGIC;
-            printf("[Config] Config Magic Header is invalid\n");
+            LOG("[Config] Config Magic Header is invalid\n");
         }
     }
     if (config.size != sizeof(Config_body)) {
         config.size = sizeof(Config_body);
-        printf("[Config] Config Body size is invalid\n");
+        LOG("[Config] Config Body size is invalid\n");
     }
     auto body = &config.body;
     if (body->config_version != CONFIG_VERSION) {
         memset(body, 0xFF, sizeof(Config_body));
         body->config_version = CONFIG_VERSION;
-        printf("[Config] Warning: Config may breaking change. Reset to default\n");
+        LOG("[Config] Warning: Config may breaking change. Reset to default\n");
     }
     if (std::isnan(body->haptics_gain) || body->haptics_gain < 1.0f || body->haptics_gain > 2.0f) {
         body->haptics_gain = 1.0f;
-        printf("[Config] Haptics Gain value is invalid\n");
+        LOG("[Config] Haptics Gain value is invalid\n");
     }
     if (body->speaker_volume > 127) {
         body->speaker_volume = 100;
-        printf("[Config] Speaker Volume is invalid\n");
+        LOG("[Config] Speaker Volume is invalid\n");
     }
     if (body->headset_volume > 127) {
         body->headset_volume = 100;
-        printf("[Config] Headset Volume is invalid\n");
+        LOG("[Config] Headset Volume is invalid\n");
     }
     if (body->speaker_gain > 7) {
         body->speaker_gain = 2;
-        printf("[Config] speaker_gain is invalid\n");
+        LOG("[Config] speaker_gain is invalid\n");
     }
     if (body->inactive_time > 60) {
         body->inactive_time = 30;
-        printf("[Config] Inactive time is invalid\n");
+        LOG("[Config] Inactive time is invalid\n");
     }
     if (body->disable_pico_led > 1) {
         body->disable_pico_led = 0;
-        printf("[Config] disable_pico_led is invalid\n");
+        LOG("[Config] disable_pico_led is invalid\n");
     }
     if (body->polling_rate_mode > 3) {
         // Real-time: each controller report goes to the host on the next
         // 1 ms USB poll, without repeats queued in front of it. Measured
         // lowest delay of all modes (about 0.9 ms average while gaming).
         body->polling_rate_mode = 3;
-        printf("[Config] polling_rate_mode is invalid\n");
+        LOG("[Config] polling_rate_mode is invalid\n");
     }
     if (body->audio_buffer_length < 16 || body->audio_buffer_length > 128) {
         // The controller's playback buffer. 32 plays the speaker about 25 ms
         // sooner than 48 or 64 without crackle in either packet mode; 16
         // crackles in games.
         body->audio_buffer_length = 32;
-        printf("[Config] audio_buffer_length is invalid\n");
+        LOG("[Config] audio_buffer_length is invalid\n");
     }
     if (body->controller_mode > 2) {
         body->controller_mode = 2;
-        printf("[Config] controller_mode is invalid\n");
+        LOG("[Config] controller_mode is invalid\n");
     }
     if (body->enable_usb_sn > 1) {
         body->enable_usb_sn = 0;
-        printf("[Config] Warning: enable_usb_sn is invalid\n");
+        LOG("[Config] Warning: enable_usb_sn is invalid\n");
     }
     if (body->enable_keyboard > 1) {
         body->enable_keyboard = 0;
-        printf("[Config] enable_keyboard is invalid\n");
+        LOG("[Config] enable_keyboard is invalid\n");
     }
     if (body->mic_select > 3) {
         body->mic_select = 0;
-        printf("[Config] mic_select is invalid\n");
+        LOG("[Config] mic_select is invalid\n");
     }
     if (body->speaker_select > 3) {
         body->speaker_select = 0;
-        printf("[Config] speaker_select is invalid\n");
+        LOG("[Config] speaker_select is invalid\n");
     }
     if (body->enable_wake > 1) {
         body->enable_wake = 0;
-        printf("[Config] enable_wake is invalid\n");
+        LOG("[Config] enable_wake is invalid\n");
     }
     if (body->trigger_reduce > 10) {
         body->trigger_reduce = 0;
-        printf("[Config] trigger_reduce is invalid\n");
+        LOG("[Config] trigger_reduce is invalid\n");
     }
     if (body->lock_volume > 2) {
         body->lock_volume = 0;
-        printf("[Config] lock_volume is invalid\n");
+        LOG("[Config] lock_volume is invalid\n");
     }
     if (!status_gpio_pin_valid(body->status_gpio_pin)) {
         body->status_gpio_pin = STATUS_GPIO_DISABLED;
-        printf("[Config] status_gpio_pin is invalid\n");
+        LOG("[Config] status_gpio_pin is invalid\n");
     }
     if (body->status_gpio_mode > STATUS_GPIO_MODE_BUTTON) {
         body->status_gpio_mode = 0;
-        printf("[Config] status_gpio_mode is invalid\n");
+        LOG("[Config] status_gpio_mode is invalid\n");
     }
     if (body->packet_mode > 1) {
         // Single packet: each 10.7 ms haptics and speaker frame is sent as soon
         // as it is ready instead of waiting to be paired with the next one.
         body->packet_mode = 1;
-        printf("[Config] packet_mode is invalid\n");
+        LOG("[Config] packet_mode is invalid\n");
     }
     if (body->disconnect_on_dock > 1) {
         body->disconnect_on_dock = 0;
-        printf("[Config] disconnect_on_dock is invalid\n");
+        LOG("[Config] disconnect_on_dock is invalid\n");
     }
     if (body->sleep_on_dock > 1) {
         body->sleep_on_dock = 0;
-        printf("[Config] sleep_on_dock is invalid\n");
+        LOG("[Config] sleep_on_dock is invalid\n");
     }
     if (body->touchpad_mouse > TouchpadMouseExclusive) {
         body->touchpad_mouse = TouchpadMouseOff;
-        printf("[Config] touchpad_mouse is invalid\n");
+        LOG("[Config] touchpad_mouse is invalid\n");
     }
     if (body->touchpad_mouse_speed < TOUCHPAD_MOUSE_SPEED_MIN ||
         body->touchpad_mouse_speed > TOUCHPAD_MOUSE_SPEED_MAX) {
         body->touchpad_mouse_speed = TOUCHPAD_MOUSE_SPEED_DEFAULT;
-        printf("[Config] touchpad_mouse_speed is invalid\n");
+        LOG("[Config] touchpad_mouse_speed is invalid\n");
     }
     if (body->touchpad_mouse_scroll_speed < TOUCHPAD_MOUSE_SPEED_MIN ||
         body->touchpad_mouse_scroll_speed > TOUCHPAD_MOUSE_SPEED_MAX) {
         body->touchpad_mouse_scroll_speed = TOUCHPAD_MOUSE_SPEED_DEFAULT;
-        printf("[Config] touchpad_mouse_scroll_speed is invalid\n");
+        LOG("[Config] touchpad_mouse_scroll_speed is invalid\n");
     }
     if (body->touchpad_mouse_scroll_invert > 1) {
         body->touchpad_mouse_scroll_invert = 0;
-        printf("[Config] touchpad_mouse_scroll_invert is invalid\n");
+        LOG("[Config] touchpad_mouse_scroll_invert is invalid\n");
     }
     if (body->touchpad_mouse_tap_disable > 1) {
         body->touchpad_mouse_tap_disable = 0;
-        printf("[Config] touchpad_mouse_tap_disable is invalid\n");
+        LOG("[Config] touchpad_mouse_tap_disable is invalid\n");
     }
     if (body->touchpad_mouse_accel > TOUCHPAD_MOUSE_ACCEL_MAX) {
         body->touchpad_mouse_accel = TOUCHPAD_MOUSE_ACCEL_DEFAULT;
-        printf("[Config] touchpad_mouse_accel is invalid\n");
+        LOG("[Config] touchpad_mouse_accel is invalid\n");
     }
     button_remap_valid();
     shortcut_valid();
@@ -197,7 +198,7 @@ void config_valid() {
 void button_remap_valid() {
     for (uint8_t i = 0; i < BUTTON_REMAP_COUNT; i++) {
         if (storage.button.button_remap[i] > Disable) {
-            printf("[Config] Button remap value is invalid %u\n", storage.button.button_remap[i]);
+            LOG("[Config] Button remap value is invalid %u\n", storage.button.button_remap[i]);
             storage.button.button_remap[i] = i;
         }
     }
@@ -240,7 +241,7 @@ void config_load() {
     // first-boot path in config_valid().
     if (config.magic == CONFIG_MAGIC && config.size == sizeof(Config_body) &&
         config.crc32 != calc_config_crc(storage)) {
-        printf("[Config] Stored config failed its CRC check, resetting to defaults\n");
+        LOG("[Config] Stored config failed its CRC check, resetting to defaults\n");
         memset(&storage, 0xFF, sizeof(storage));
         config.magic = CONFIG_MAGIC;
     }
@@ -267,7 +268,7 @@ bool config_save() {
 
     const int rc = flash_safe_execute(config_save_flash_op, page, 1000);
     if (rc != PICO_OK) {
-        printf("[Config] config_save flash_safe_execute failed: %d\n", rc);
+        LOG("[Config] config_save flash_safe_execute failed: %d\n", rc);
         return false;
     }
 
@@ -275,10 +276,10 @@ bool config_save() {
     memcpy(&verify, get_xip_addr(CONFIG_FLASH_OFFSET), sizeof(verify));
     const auto verify_crc32 = calc_config_crc(verify);
     if (verify_crc32 == config.crc32) {
-        printf("[Config] Config write flash verify success\n");
+        LOG("[Config] Config write flash verify success\n");
         return true;
     }
-    printf("[Config] Config write flash verify failed\n");
+    LOG("[Config] Config write flash verify failed\n");
     return false;
 }
 
@@ -310,7 +311,7 @@ void set_config(const uint8_t *new_config, const uint16_t len) {
     // and copying its version byte made config_valid() reset every setting.
     // Ignore such an update instead; the host's read-back shows it did not apply.
     if (len < 1 || new_config[0] != CONFIG_VERSION) {
-        printf("[Config] Ignoring update for config version %u (firmware uses %u)\n",
+        LOG("[Config] Ignoring update for config version %u (firmware uses %u)\n",
                len < 1 ? 0u : new_config[0], CONFIG_VERSION);
         return;
     }

@@ -2,6 +2,7 @@
 // Created by awalol on 2026/3/4.
 //
 
+#include "log.h"
 #include "bt.h"
 #include "tusb.h"
 #include "bsp/board_api.h"
@@ -240,7 +241,7 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
 #ifndef ENABLE_WAKE_HID
 
 void tud_suspend_cb(bool remote_wakeup_en) {
-    printf("[USB PM] invoke tud_suspend_cb\n");
+    LOG("[USB PM] invoke tud_suspend_cb\n");
     if (!get_config().enable_wake) return;   // wake off: leave the controller's BT alone on a USB suspend (see wake.cpp)
     bt_disconnect();
 }

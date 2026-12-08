@@ -2,6 +2,7 @@
 // Created by Codex on 2026/7/7.
 //
 
+#include "log.h"
 #include "debug.h"
 
 #if ENABLE_DEBUG
@@ -59,7 +60,7 @@ void debug_log_core1_stack_usage() {
 
     const uint32_t used = debug_core1_stack_used_bytes();
     const uint32_t total = debug_core1_stack_words * sizeof(debug_core1_stack[0]);
-    printf("[Audio] core1 stack used %lu / %lu bytes, free %lu bytes\n",
+    LOG("[Audio] core1 stack used %lu / %lu bytes, free %lu bytes\n",
            static_cast<unsigned long>(used),
            static_cast<unsigned long>(total),
            static_cast<unsigned long>(total - used));

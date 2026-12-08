@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Normal builds no longer contain any logging. The firmware used to format log messages with nowhere to send them,
+  and Bluetooth code that runs from RAM for speed called into flash to log. The firmware is about 30 KB smaller.
+  Logging comes back in builds that have an output: `-DENABLE_UART_STDIO=ON` or `-DENABLE_SERIAL=ON`.
+
 ## [1.0.0-rc.1] - 2026-12-06
 
 First release of this fork, based on awalol/DS5Dongle v0.8.0.

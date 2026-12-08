@@ -52,7 +52,7 @@ What a dongle cannot match:
 **Reliability**
 
 - **No more stalls from logging.** Normal builds used to write log messages to the UART pins, and each one could stall
-  Bluetooth and audio for milliseconds. Logging is now off in normal builds.
+  Bluetooth and audio for milliseconds. Normal builds now contain no logging at all.
 - **Using only the touchpad no longer disconnects the controller.** The inactivity timeout now counts touchpad use and
   every button as activity.
 - **No false alarms after a disconnect.** The dongle used to tell the PC that a disconnected controller had an empty
@@ -379,7 +379,7 @@ Build options:
 | `-DPICO_W_BUILD=ON` | Pico W build |
 | `-DWAVESHARE_RP2350B_PLUS_W_BUILD=ON` | Waveshare RP2350B-Plus-W build |
 | `-DENABLE_STATS=ON` | Measurement build, see below |
-| `-DENABLE_UART_STDIO=ON` | Log output on the default UART pins |
+| `-DENABLE_UART_STDIO=ON` | Log output on the default UART pins (other builds contain no logging) |
 | `-DENABLE_BATT_LED=OFF` | No low-battery LED warning |
 | `-DDS5_WARNINGS_AS_ERRORS=ON` | Fail on any compiler warning in `src/` (CI uses it) |
 

@@ -8,6 +8,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "log.h"
 #include "audio.h"
 #include "bt.h"
 #if ENABLE_DEBUG
@@ -251,7 +252,7 @@ void __not_in_flash_func(audio_bt_task)() {
     static uint8_t haptics_pb[2 * SAMPLE_SIZE];
     for (uint8_t i = 0; i < frames; i++) {
         if (!queue_try_remove(&haptics_fifo, haptics_pb + i * SAMPLE_SIZE)) {
-            printf("[Audio] Warning: Haptics queue remove failed\n");
+            LOG("[Audio] Warning: Haptics queue remove failed\n");
             return;
         }
     }
@@ -260,7 +261,7 @@ void __not_in_flash_func(audio_bt_task)() {
     if (speaker_enabled) {
         for (uint8_t i = 0; i < frames; i++) {
             if (!queue_try_remove(&audio_spk_fifo, speaker_pb + i * SPEAKER_OPUS_SIZE)) {
-                printf("[Audio] Warning: Speaker queue remove failed\n");
+                LOG("[Audio] Warning: Speaker queue remove failed\n");
                 return;
             }
         }
@@ -377,7 +378,7 @@ void __not_in_flash_func(audio_loop)() {
                     stats_spk_pcm_drop();
                 }
                 if (!queue_try_add(&audio_fifo, &element)) {
-                    printf("[Audio] Warning: audio_fifo add failed\n");
+                    LOG("[Audio] Warning: audio_fifo add failed\n");
                 }
                 audio_buf_pos = 0;
             }
@@ -417,7 +418,7 @@ void __not_in_flash_func(audio_loop)() {
         }
         stats_haptic_frame(haptics_full);
         if (!queue_try_add(&haptics_fifo, &element)) {
-            printf("[Audio] Warning: haptics_fifo add failed\n");
+            LOG("[Audio] Warning: haptics_fifo add failed\n");
         }
         haptic_buf_pos = 0;
     }
@@ -487,7 +488,7 @@ static void __not_in_flash_func(speaker_proc)() {
     const int encoded_len = opus_encode_float(encoder, out_buf, 480, out, sizeof(out));
     if (encoded_len <= 0) {
 #if ENABLE_VERBOSE
-        printf("[Audio] OpusEncoder encode failed: %d\n", encoded_len);
+        LOG("[Audio] OpusEncoder encode failed: %d\n", encoded_len);
 #endif
         return;
     }
@@ -503,7 +504,7 @@ static void __not_in_flash_func(speaker_proc)() {
     }
     stats_spk_frame(spk_full);
     if (!queue_try_add(&audio_spk_fifo, &spk_ele)) {
-        printf("[Audio] Warning: audio_spk_fifo add failed\n");
+        LOG("[Audio] Warning: audio_spk_fifo add failed\n");
     }
 }
 
@@ -524,7 +525,7 @@ static void __not_in_flash_func(mic_proc)() {
         // (flash) onto core1's path. Release builds compile it out so core1's
         // audio loop stays fully RAM-resident (no XIP fetches on this core).
 #if ENABLE_VERBOSE
-        printf("[Audio] OpusDecoder decode failed: %d\n", decoded_samples);
+        LOG("[Audio] OpusDecoder decode failed: %d\n", decoded_samples);
 #endif
         return;
     }
@@ -551,7 +552,7 @@ void __not_in_flash_func(core1_entry)() {
     int error = 0;
     encoder = opus_encoder_create(48000, 2,OPUS_APPLICATION_RESTRICTED_CELT, &error);
     if (error != 0) {
-        printf("[Audio] OpusEncoder create failed\n");
+        LOG("[Audio] OpusEncoder create failed\n");
         return;
     }
     opus_encoder_ctl(encoder,OPUS_SET_EXPERT_FRAME_DURATION(OPUS_FRAMESIZE_10_MS));
@@ -564,7 +565,7 @@ void __not_in_flash_func(core1_entry)() {
     resampler_audio.Prealloc(2, 512, 480);
     decoder = opus_decoder_create(48000, MIC_CHANNELS, &error);
     if (error != 0) {
-        printf("[Audio] OpusDecoder create failed\n");
+        LOG("[Audio] OpusDecoder create failed\n");
     }
 
     while (true) {

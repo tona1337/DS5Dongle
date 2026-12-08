@@ -498,6 +498,14 @@ int main() {
             StatsSectionTimer timer(STATS_SEC_AUDIO);
             audio_loop();
         }
+        {
+            // Second Bluetooth check per pass: input that arrived during the
+            // audio work above reaches the host now instead of a whole pass
+            // later. It costs next to nothing when no data is waiting: the
+            // poll only does bus work once the radio has signalled new data.
+            StatsSectionTimer timer(STATS_SEC_BT_POLL);
+            cyw43_arch_poll();
+        }
 #if ENABLE_DEBUG
         debug_log_core1_stack_usage();
 #endif

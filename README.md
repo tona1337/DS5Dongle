@@ -180,7 +180,9 @@ speaker crackles at a distance or with Wi-Fi interference.
 
 **Audio buffer** (`audio_buffer_length`, 16–128). How much audio the controller buffers before playing it. The speaker
 plays about 25 ms sooner at 32 (default) than at 48 or 64, which perform the same. 16 is about 10 ms faster still but
-crackles in games. Raise it if the speaker crackles or haptics stutter.
+crackles in games. 24 played clean in a Cyberpunk 2077 session and should be roughly 5-10 ms faster than 32
+(estimated, not measured), but it leaves less margin for Bluetooth hiccups, so try it only with the dongle close to
+the controller. Raise it if the speaker crackles or haptics stutter.
 
 New defaults apply to new installs and after a settings reset; an existing configuration keeps its values.
 

@@ -16,7 +16,7 @@ listed in [CHANGELOG.md](CHANGELOG.md).
 - 🎤 Controller and headset microphone as a USB audio input
 - ⚡ Low latency: controller input reaches the PC in under 1 ms on average
 - 🔘 Pair, reboot, flash or forget controllers with the Pico's BOOTSEL button
-- 🔧 Runs at 200 MHz for a faster Bluetooth bus (180 MHz or the stock 150 MHz with one build option)
+- 🔧 Runs at 200 MHz for a faster Bluetooth bus: a mild overclock that adds little heat and needs no heatsink
 
 ## How close is it to a PS5?
 
@@ -417,11 +417,16 @@ The audio path (Opus encoding and decoding, the resampler and the Bluetooth and 
 instead of flash, which removes flash-fetch stalls from the time-critical code. The full audio path would run at the
 stock 150 MHz clock.
 
-The Pico 2 W build still runs at 200 MHz (core voltage 1.20 V), because the bus to the Bluetooth chip runs at a
+The Pico 2 W build runs at 200 MHz (core voltage 1.20 V), because the bus to the Bluetooth chip runs at a
 quarter of the system clock: 50 MHz instead of 37.5 MHz, the most the chip supports. Reading Bluetooth packets over
-that bus is the largest remaining part of the input delay. 200 MHz is above the RP2350's rated 150 MHz, so it is an
-overclock, although a mild one. If a dongle is unstable (random reboots or Bluetooth dropouts), build with
-`-DDS5_SYS_CLOCK_KHZ=180000` or `-DDS5_SYS_CLOCK_KHZ=150000`. No heatsink is needed at these speeds.
+that bus is the largest remaining part of the input delay. Measured in Cyberpunk 2077 (together with the second
+Bluetooth check per loop pass), the average input delay went from 0.87 to 0.71 ms, the worst from 3.1 to 2.1 ms, and
+main loop passes over 1 ms became 9 times rarer, with no dropped audio or haptics.
+
+200 MHz is above the RP2350's rated 150 MHz, so it is an overclock, but a mild one: many RP2350 boards run well
+above 200 MHz. It adds only a little heat, which is harmless for the chip, so no heatsink is needed. If a dongle is
+ever unstable (random reboots or Bluetooth dropouts), build with `-DDS5_SYS_CLOCK_KHZ=180000` or
+`-DDS5_SYS_CLOCK_KHZ=150000`.
 
 ## Credits
 

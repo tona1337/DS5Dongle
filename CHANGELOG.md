@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+First stable release of this fork. The firmware is the same as 1.0.0-rc.2, which held up in daily use with no
+changes needed. The 1.0.0-rc.2 and 1.0.0-rc.1 sections below list everything that changed since awalol/DS5Dongle
+v0.8.0.
+
 ## [1.0.0-rc.2] - 2026-12-08
 
 Lower worst-case input delay. Measured in Cyberpunk 2077 against rc.1: average input delay 0.87 → 0.71 ms, worst
@@ -103,6 +109,7 @@ First release of this fork, based on awalol/DS5Dongle v0.8.0.
 - The project's own sources build with `-Wall -Wextra`, and CI fails on any warning in them
   (`-DDS5_WARNINGS_AS_ERRORS=ON`).
 
-[Unreleased]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.2...v1.0.0
 [1.0.0-rc.2]: https://github.com/tona1337/DS5Dongle/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/tona1337/DS5Dongle/releases/tag/v1.0.0-rc.1
